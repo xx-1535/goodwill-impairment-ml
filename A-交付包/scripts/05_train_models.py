@@ -2,9 +2,11 @@
 """05 建模：LR 基线 + XGBoost + LightGBM（scale_pos_weight 为主；SMOTE 仅敏感性对照）。
 
 做法：
-  - 基线：L2 逻辑回归（class_weight=balanced），特征标准化后拟合，报告系数
+  - 基线：L2 逻辑回归（class_weight=balanced），特征标准化后拟合，报告系数；
+    正则强度 C 在 {0.001, 0.01, 0.1, 1, 10} 中按 val PR-AUC 选择
   - 主模型：XGBoost 与 LightGBM 都跑，用 scale_pos_weight 处理类不平衡，
-    val 上按 PR-AUC 早停/选参，val PR-AUC 最高者为主模型、另一作稳健性对照
+    val 上按 PR-AUC 早停/选参：XGB 搜索 max_depth∈{2,3,4,5}，LGBM 搜索 num_leaves∈{7,15,31,63}；
+    val PR-AUC 最高者为主模型、另一作稳健性对照（其余超参固定，属有限网格搜索）
   - 敏感性对照：SMOTE 只在训练集内部做，验证/测试集保持不变
   - 特征消融：财务(fin) / +治理(fin_gov) / +并购(fin_gov_ma)
 参考：Chen & Guestrin (2016) XGBoost；Ke et al. (2017) LightGBM；
@@ -135,7 +137,7 @@ def main():
         # --- 1.1 LR ---
         Xtr_l, ytr_l, Xva_l, yva_l, Xte_l, yte_l, mtr_l, mva_l, mte_l = split_xy(df_lr, cols_lr)
         best_lr, best_lr_p, best_lr_params = None, -1, None
-        for C in [0.01, 0.1, 1.0]:
+        for C in [0.001, 0.01, 0.1, 1.0, 10.0]:
             clf, params = fit_lr(Xtr_l, ytr_l, Xva_l, yva_l, C=C)
             p = clf.predict_proba(Xva_l)[:, 1]
             auc = pr_auc(yva_l, p)
@@ -161,9 +163,9 @@ def main():
             coef.sort_values("abs_coef", ascending=False).to_csv(OUT_TABLES / "coef_lr.csv", index=False)
             log(f"LR best C={best_lr_params['C']}, val PR-AUC={best_lr_p:.4f}; 系数表 → coef_lr.csv")
 
-        # --- 1.2 XGB（按深度调参，val 选） ---
+        # --- 1.2 XGB（按深度调参：depth 2/3/4/5，val 选） ---
         best_xgb, best_xgb_p, best_xgb_params, best_xgb_depth = None, -1, None, None
-        for depth in [3, 4]:
+        for depth in [2, 3, 4, 5]:
             clf, params = fit_xgb(Xtr, ytr, Xva, yva, max_depth=depth, spw=spw)
             p = clf.predict_proba(Xva)[:, 1]
             a = pr_auc(yva, p)
@@ -183,9 +185,9 @@ def main():
             imp.sort_values("importance", ascending=False).to_csv(OUT_TABLES / "feature_importance_xgb.csv", index=False)
             log(f"XGB best depth={best_xgb_depth}, val PR-AUC={best_xgb_p:.4f}; 重要性 → feature_importance_xgb.csv")
 
-        # --- 1.3 LGBM（按叶子数调参，val 选） ---
+        # --- 1.3 LGBM（按叶子数调参：leaves 7/15/31/63，val 选） ---
         best_lgb, best_lgb_p, best_lgb_params, best_lgb_leaves = None, -1, None, None
-        for leaves in [15, 31]:
+        for leaves in [7, 15, 31, 63]:
             clf, params = fit_lgbm(Xtr, ytr, Xva, yva, num_leaves=leaves, spw=spw)
             p = clf.predict_proba(Xva)[:, 1]
             a = pr_auc(yva, p)

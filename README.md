@@ -7,15 +7,15 @@
   - 数据审计：`A-交付包/docs/data_audit.md`、`A-交付包/docs/data_dictionary.md`
   - 方法说明：`A-交付包/docs/evidence_map.md`
   - 结果摘要（给 B/C）：`A-交付包/reports/A_结果摘要.md`、`A-交付包/docs/handoff_to_BC.md`
-- `数据/`：队友原始交付（`clean_panel.py`、`panel_clean.csv`、`raw data/` 原始 10 张表），只读保留；原始大表不入库（见 `.gitignore`）。
+- `数据/`：队友原始交付（`clean_panel.py`、`panel_clean.csv`、`raw data/` 原始 10 张表），只读保留；原始 10 张表（约 76 MB）已随仓库提供，clone 后可完整复现 01→07。
 - `项目分工与计划.md`、`项目操作通俗解释.md`、`项目方法索引.md`：开题时确定的项目文档。
 
 ## 快速结果（A 线，t-1 特征，test 2022–2023）
 
 | 模型 | AUC | PR-AUC | Recall@Top10% |
 |---|---|---|---|
-| LR 基线 | 0.6923 | 0.5422 | 0.1640 |
-| XGBoost（主模型） | 0.6983 | 0.5404 | 0.1606 |
-| LightGBM | 0.6828 | 0.5268 | 0.1584 |
+| LR 基线 | 0.6895 | 0.5383 | 0.1589 |
+| XGBoost（主模型） | 0.6997 | 0.5429 | 0.1651 |
+| LightGBM | 0.6909 | 0.5386 | 0.1573 |
 
 样本：2016–2023，16362 公司-年（年初商誉>0），正样本 5803（35.47%）。

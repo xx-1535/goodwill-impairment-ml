@@ -19,9 +19,9 @@ train 9368 行（[2016, 2017, 2018, 2019, 2020]） | val 2208 行（[2021]） | 
 │ val   ┆ 2208 ┆ 739  ┆ 2021     ┆ 2021     ┆ 0.3347   │
 │ test  ┆ 4786 ┆ 1787 ┆ 2022     ┆ 2023     ┆ 0.3734   │
 └───────┴──────┴──────┴──────────┴──────────┴──────────┘
-缺失指示列 30 个（对应有缺失的特征 30 个）
-树模型输入: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t1_tree.parquet (16362 行 × 74 列；缺失保留，原生处理)
-LR 输入: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t1_lr.parquet (16362 行 × 74 列；训练年中位数填补 + z-score)
+缺失指示列 40 个（对全部 40 个特征统一生成；其中训练年有缺失的特征 30 个）
+树模型输入: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t1_tree.parquet (16362 行 × 84 列；缺失保留，原生处理)
+LR 输入: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t1_lr.parquet (16362 行 × 84 列；训练年中位数填补 + z-score)
 
 ======================================================================
 处理 t-2 特征表
@@ -40,6 +40,6 @@ train 9368 行（[2016, 2017, 2018, 2019, 2020]） | val 2208 行（[2021]） | 
 │ val   ┆ 2208 ┆ 739  ┆ 2021     ┆ 2021     ┆ 0.3347   │
 │ test  ┆ 4786 ┆ 1787 ┆ 2022     ┆ 2023     ┆ 0.3734   │
 └───────┴──────┴──────┴──────────┴──────────┴──────────┘
-缺失指示列 40 个（对应有缺失的特征 40 个）
+缺失指示列 40 个（对全部 40 个特征统一生成；其中训练年有缺失的特征 40 个）
 树模型输入: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t2_tree.parquet (16362 行 × 84 列；缺失保留，原生处理)
 LR 输入: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t2_lr.parquet (16362 行 × 84 列；训练年中位数填补 + z-score)

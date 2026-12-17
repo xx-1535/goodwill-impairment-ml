@@ -6,17 +6,19 @@
 
 **样本**：年初商誉 > 0，2016–2023 共 16,362 个公司-年、3,047 家公司，正样本 5,803（35.47%）。
 **切分**：train 2016–2020（9,368 行）/ val 2021（2,208 行）/ test 2022–2023（4,786 行，正样本率 37.34%）。
-**特征**：t−1 对齐 40 个（20 变量 × {t−1 值, t−1..t−3 三年滚动均值}）+ 缺失指示列。
+**特征**：t−1 对齐 40 个（20 变量 × {t−1 值, t−1..t−3 三年滚动均值}）+ 40 个缺失指示列（对全部特征统一生成）。
 
 | 模型 | val PR-AUC | test PR-AUC | test AUC | test Recall@Top10% | test Lift@Top10% |
 |---|---|---|---|---|---|
-| LR（基线） | 0.5007 | **0.5422** | 0.6923 | 0.1640 | 1.638 |
-| **XGBoost（主模型）** | **0.5268** | 0.5404 | 0.6983 | 0.1606 | 1.605 |
-| LightGBM | 0.5150 | 0.5268 | 0.6828 | 0.1584 | 1.582 |
-| LR + SMOTE（敏感性对照） | 0.4854 | 0.5267 | 0.6828 | 0.1567 | 1.566 |
+| LR（基线） | 0.5054 | 0.5383 | 0.6895 | 0.1589 | 1.588 |
+| **XGBoost（主模型）** | **0.5328** | **0.5429** | **0.6997** | **0.1651** | **1.649** |
+| LightGBM | 0.5292 | 0.5386 | 0.6909 | 0.1573 | 1.571 |
+| LR + SMOTE（敏感性对照） | 0.5008 | 0.5353 | 0.6881 | 0.1595 | 1.594 |
 
-> 主模型按 val PR-AUC 最高选为 XGBoost；test 上 LR 与 XGB 基本同水平（PR-AUC 0.542 vs 0.540）。
-> test 随机基线 PR-AUC = 正样本率 0.3734。
+> 主模型按事先规则「val PR-AUC 最高」选为 XGBoost；test 上三模型 PR-AUC 接近（0.538–0.543），未用 test 重新选型。test 随机基线 PR-AUC = 正样本率 0.3734。
+> 超参在有限网格内按 val PR-AUC 选择：LR C∈{0.001,0.01,0.1,1,10}；XGB max_depth∈{2,3,4,5}；LGBM num_leaves∈{7,15,31,63}。
+>
+> **统计稳定性（按公司聚类 Bootstrap，B=500，95% CI）**：XGB PR-AUC 0.5429 [0.5136, 0.5689]、AUC 0.6997 [0.6821, 0.7167]；XGB−LR 的 PR-AUC 差 +0.0047 [−0.0092, +0.0194]（含 0，不显著），AUC 差 +0.0102 [+0.0017, +0.0180]。详见 `outputs/tables/metrics_bootstrap.csv` 与 `reports/A_结果摘要.md`。
 
 **PR 曲线（test，主指标）**
 
@@ -42,20 +44,20 @@
 
 | 模型 | 财务 | +治理 | +并购 |
 |---|---|---|---|
-| LR | 0.5316 | 0.5392 | **0.5422** |
-| XGBoost | 0.5255 | 0.5367 | **0.5404** |
-| LightGBM | **0.5329** | 0.5294 | 0.5268 |
+| LR | 0.5282 | 0.5337 | **0.5383** |
+| XGBoost | 0.5271 | 0.5374 | **0.5429** |
+| LightGBM | 0.5266 | 0.5298 | **0.5386** |
 
-> 结论：治理/并购特征在 LR 与 XGBoost 上带来约 +1 个百分点的小幅增量，在 LightGBM 上不稳定。
+> 结论：治理/并购特征在三个模型上方向一致地带来约 +1~1.6 个百分点的小幅增量，幅度有限但符号稳定。
 
-## 文件导航（仓库共 109 个跟踪文件；`A-交付包/` 内 104 个，下表）
+## 文件导航（仓库共 130 个跟踪文件；`A-交付包/` 内 105 个，下表）
 
 | 位置 | 数量 | 内容 |
 |---|---|---|
 | `scripts/` | 10 | `00`–`07` 八个步骤脚本 + `_config.py` + `_io_utils.py` |
 | `docs/` | 5 | 任务书、数据审计、变量字典、方法说明、给 B/C 的交接说明 |
 | `data/interim/`、`data/processed/` | 8 | 清洗后面板与建模特征表（parquet） |
-| `outputs/tables/` | 22 | 指标表、缺失表、特征清单、审计表、自检结果 |
+| `outputs/tables/` | 23 | 指标表、缺失表、特征清单、审计表、Bootstrap 置信区间、自检结果 |
 | `outputs/figures/` | 5 | 上面 5 张图 |
 | `outputs/models/` | 4 | XGB / LGBM / LR 模型文件 + model_meta.json |
 | `outputs/predictions/` | 35 | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
@@ -64,9 +66,8 @@
 | `tests/` | 2 | 冒烟测试 + 独立自检 |
 | 根文件 | 3 | `CLAUDE.md`、`README.md`、`requirements.txt` |
 
-> 其余 5 个为仓库根目录文件：`.gitignore`、`README.md`、`项目操作通俗解释.md`、`数据/clean_panel.py`、`数据/panel_clean.csv`。
-
-> 说明：原始 10 张 CSMAR 表（约 73 MB）不入库，保留在本地 `小组论文/数据/raw data/`（见 `.gitignore`）；复现 `01`–`03` 时需自备该目录。
+> 其余 25 个为仓库根目录文件：`.gitignore`、`README.md`、`项目操作通俗解释.md`、`数据/clean_panel.py`、`数据/panel_clean.csv`，以及 `数据/raw data/` 下的原始 10 张 CSMAR 表与字段说明（20 个文件，约 76 MB）。
+> 原始表已随仓库提供，clone 后可直接按下面顺序跑完 `00`→`07`。
 
 ## 目录
 
@@ -109,7 +110,7 @@ python -m venv .venv
 .venv/Scripts/python.exe tests/test_checks.py           # 冒烟测试（应 ALL PASS）
 ```
 
-原始表放在 `小组论文/数据/raw data/`（不入库，见 `.gitignore`）。队友的 `数据/panel_clean.csv` 与 `clean_panel.py` 原样保留，未改动。
+原始表放在 `小组论文/数据/raw data/`（已随仓库提供）。队友的 `数据/panel_clean.csv` 与 `clean_panel.py` 原样保留，未改动。
 
 ## 关键设定（详见 CLAUDE.md）
 
@@ -117,8 +118,9 @@ python -m venv .venv
 - 样本框：**年初商誉>0**（上年末商誉净额>0，gap==1）→ 16362 公司-年，正样本 5803（35.47%）。
 - 切分：train 2016–2020 / val 2021 / test 2022–2023（按年，不随机）。
 - 对齐：预测 t 年只用 t−1 及更早；3 年滚动 = t−1..t−3（先 shift 再 rolling，min_samples=3）。
-- 预处理：缩尾 1%/99% 与 z-score 只在训练年拟合；树模型缺失原生+指示列，LR 训练年中位数+指示列。
-- 主模型：XGBoost（val PR-AUC 最高）；test PR-AUC 0.540，AUC 0.698；LR test PR-AUC 0.542。
+- 预处理：缩尾 1%/99% 与 z-score 只在训练年拟合；树模型缺失原生+指示列，LR 训练年中位数+指示列；40 个缺失指示列对全部特征统一生成。
+- 主模型：XGBoost（val PR-AUC 最高 0.5328）；test PR-AUC 0.5429，AUC 0.6997；LR test PR-AUC 0.5383，LGBM 0.5386。
+- 稳定性：按公司聚类的 Bootstrap（B=500）给出指标与模型差值的 95% CI（`metrics_bootstrap.csv`）。
 
 ## 结果表索引（outputs/tables/）
 
@@ -130,6 +132,6 @@ python -m venv .venv
 | feature_list.csv | 40 个特征的分组（financial/governance/ma）与可用时点 |
 | preprocess_params_t1.csv / _t2.csv | 训练年缩尾分位、中位数、均值、标准差 |
 | model_selection.csv | 全部候选（含消融 3 变体）的 val PR-AUC 与超参 |
-| metrics_main.csv / metrics_ablation.csv / metrics_decay.csv / metrics_by_year.csv | 主结果/消融/衰减/分年度 |
+| metrics_main.csv / metrics_ablation.csv / metrics_decay.csv / metrics_by_year.csv / metrics_bootstrap.csv | 主结果/消融/衰减/分年度/聚类 Bootstrap 置信区间 |
 | coef_lr.csv / feature_importance_xgb.csv / feature_importance_lgbm.csv / feature_importance.csv | 可解释性输入 |
 | main_model_choice.json | 主模型选择记录 |

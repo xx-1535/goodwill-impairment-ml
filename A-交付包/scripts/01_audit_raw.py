@@ -128,6 +128,21 @@ def main():
     log(f"按 (Symbol,Enddate) 去重后: {d.unique(['Symbol', 'Enddate']).shape[0]} 行（原 {d.shape[0]}）")
     rec("BDT_ExcessiveDebt(第一大股东)", "rows_after_dedup", d.unique(["Symbol", "Enddate"]).shape[0])
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_removed", d.shape[0] - d.unique(["Symbol", "Enddate"]).shape[0])
+    # 去重依据核验：同 (Symbol, Enddate) 重复组内 LargestHolderRate 是否一致
+    dup_chk = (d.with_columns(pl.col("LargestHolderRate").cast(pl.Float64, strict=False).alias("_rate"))
+                .group_by(["Symbol", "Enddate"]).agg([
+        pl.col("_rate").n_unique().alias("n_uniq"),
+        pl.col("_rate").min().alias("mn"),
+        pl.col("_rate").max().alias("mx"),
+        pl.len().alias("n_rows")]))
+    dup_multi = dup_chk.filter(pl.col("n_rows") > 1)
+    n_dup_groups = dup_multi.shape[0]
+    n_conflict = dup_multi.filter(pl.col("n_uniq") > 1).shape[0]
+    max_diff = float((dup_multi["mx"] - dup_multi["mn"]).max()) if n_dup_groups > 0 else 0.0
+    log(f"重复组: {n_dup_groups} 个；组内 LargestHolderRate 不一致组数: {n_conflict}；最大差: {max_diff}")
+    rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups", n_dup_groups)
+    rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_conflict", n_conflict)
+    rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_max_diff", max_diff)
     dd = d.unique(["Symbol", "Enddate"], keep="first")
     log(f"去重后 LargestHolderRate 缺失: {dd['LargestHolderRate'].null_count()} | "
         f"空字符串: {(dd['LargestHolderRate'].cast(pl.String) == '').sum()}")

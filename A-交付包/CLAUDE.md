@@ -21,7 +21,7 @@
    ├─ requirements.txt        # 依赖版本锁
    ├─ docs/                   # task_brief / data_audit / evidence_map / data_dictionary / handoff_to_BC
    ├─ scripts/                # 00–07 编号脚本，按顺序可复跑
-   ├─ data/{raw,interim,processed}/  # raw 不入库；interim/processed 放中间与建模表
+   ├─ data/{raw,interim,processed}/  # raw 随仓库提供；interim/processed 放中间与建模表
    ├─ outputs/{tables,figures,models,predictions}/
    ├─ reports/                # A_结果摘要.md、model_card.md
    ├─ tests/                  # 冒烟检查（键唯一/行数守恒/无泄漏断言）
@@ -29,7 +29,7 @@
 ```
 
 - **队友的 `数据/clean_panel.py` 与 `数据/panel_clean.csv` 原样保留，不修改、不删除**；需要对照时只读引用。改动/删除任何他人文件前必须先问用户。
-- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读；大表在 `.gitignore` 中排除，不入库。
+- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读，已随仓库提供（clone 后可直接复现 01–07）。
 - Git：仓库根在 `小组论文/`，每完成一步 `git commit`（消息写清 step 内容）；最终 `git push` 到 https://github.com/xx-1535/goodwill-impairment-ml 。
 
 ## 2. 数据口径与已确认决策（硬性）
@@ -43,7 +43,7 @@
 | 滚动窗口 | 3 年滚动 = t−1..t−3：先 `shift(1)` 再 `rolling_mean(3)`，`min_samples=3`（缺期保留缺失，不填零） |
 | 滞后 | `shift(n).over("firm_id")` 前必须校验**年份相邻（gap==1）**，跨度大于 1 年或缺失年份 → 置空；增长率分母必须 > 0 |
 | 缩尾/标准化 | 1%/99% 缩尾、z-score 标准化**只在训练年（2016–2020）拟合**，再应用到 val/test |
-| 缺失处理 | 树模型：原生缺失 + 缺失指示列；LR：训练集中位数填补 + 缺失指示列；"未披露 ≠ 0" |
+| 缺失处理 | 树模型：原生缺失 + 缺失指示列；LR：训练集中位数填补 + 缺失指示列；40 个缺失指示列对全部特征统一生成；"未披露 ≠ 0" |
 | VAM | 拆「是否有对赌」二元（`has_vam`）+ 完成率（仅对赌样本有值）+ 保留 `vam_count` |
 | 文本特征 | B 负责，本包预留接口：`(Stkcd, year)` 唯一键，在 `03_make_features.py` 后按需 merge 文本列 |
 | 模型 | LR（可解释基线）→ XGB + LGBM 都跑，val 上择优为主模型、另一作稳健性；`scale_pos_weight` 为主，SMOTE 仅作敏感性对照 |
@@ -85,7 +85,7 @@
 
 - 禁止随机切分 train/val/test；禁止在全样本上拟合缩尾/标准化/缺失中位数；禁止任何特征使用 t 年及以后信息（含滚动窗口、年度均值）。
 - 禁止把"未披露"当 0；禁止对缺失值随意删行而不记录样本损失；禁止用测试集调参/选模型。
-- 禁止修改 `数据/` 下队友文件；禁止把 `数据/raw data/` 大表、`.venv/`、`__pycache__/` 提交进 Git。
+- 禁止修改 `数据/` 下队友文件；禁止把 `.venv/`、`__pycache__/` 提交进 Git。
 - 禁止"跑完没有记录"：每个数字必须能在 `outputs/tables/` 找到对应文件与运行日志。
 
 ## 7. 执行顺序

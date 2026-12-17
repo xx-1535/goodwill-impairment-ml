@@ -4,7 +4,7 @@ shape: 316575 rows x 7 cols
 columns: ['Stkcd', 'ShortName', 'Accper', 'Typrep', 'A001220000', 'A001000000', 'A002000000']
 完整重复行: 0 | 业务键 ['Stkcd', 'Accper', 'Typrep'] 重复行: 0
 含缺失列(前15): {'A001220000': 208732, 'A001000000': 5, 'A002000000': 15}
-Typrep 分布: {'B': 145903, 'A': 170672}
+Typrep 分布: {'A': 170672, 'B': 145903}
 Accper 为 12-31 占比: 0.2368 | 年份范围: 2015-12-31 ~ 2023-12-31
 筛 A + 12-31 后: 37891 行, 年范围 2015-2023, 键(Stkcd,year)重复: 0
 
@@ -30,7 +30,7 @@ Accper 为 12-31 占比: 0.3591 | 年份范围: 2015-12-31 ~ 2023-12-31
 shape: 45179 rows x 7 cols
 columns: ['stkcd', 'accper', 'DataSources', 'typrep', 'FN_Fn01501', 'Category', 'FN_Fn01503']
 含缺失列(前15): {'FN_Fn01503': 26916}
-typrep 分布: {'1': 45165, '2': 14}
+typrep 分布: {'2': 14, '1': 45165}
 Category 分布: {'2': 45179}
 accper 前例: ['2020-12-31', '2020-12-31', '2021-12-31']
 typrep==2 行数: 14
@@ -43,7 +43,7 @@ shape: 36323 rows x 4 cols
 columns: ['Stkcd', 'Stknme', 'Accper', 'Audittyp']
 完整重复行: 0 | 业务键 ['Stkcd', 'Accper'] 重复行: 0
 含缺失列(前15): {}
-Audittyp 分布: {'保留意见': 490, '保留意见加事项段': 179, '无法表示意见': 274, '标准无保留意见': 34533, '带有解释性说明的无保留意见': 845, '否定意见': 2}
+Audittyp 分布: {'否定意见': 2, '保留意见加事项段': 179, '保留意见': 490, '无法表示意见': 274, '标准无保留意见': 34533, '带有解释性说明的无保留意见': 845}
 Audittyp 缺失: 0 | Accper 12-31 占比: 1.0000
 
 === CG_ManagerShareSalary(独董) ===
@@ -51,7 +51,7 @@ shape: 72645 rows x 4 cols
 columns: ['Symbol', 'Enddate', 'StatisticalCaliber', 'IndependentDirectorNumber']
 完整重复行: 0 | 业务键 ['Symbol', 'Enddate', 'StatisticalCaliber'] 重复行: 0
 含缺失列(前15): {}
-StatisticalCaliber 分布: {1: 36322, 2: 36323}
+StatisticalCaliber 分布: {2: 36323, 1: 36322}
 同公司-年出现两种口径的数量: 36322 / 36323
 两种口径且取值不同: 14257 (39.3%)
 
@@ -60,8 +60,9 @@ shape: 246176 rows x 7 cols
 columns: ['Symbol', 'ShortName', 'Enddate', 'ST', 'IsNewOrSuspend', 'ISBSE', 'LargestHolderRate']
 完整重复行: 0 | 业务键 ['Symbol', 'Enddate'] 重复行: 246176
 含缺失列(前15): {}
-ST/IsNewOrSuspend/ISBSE 分布: {0: 124767, 1: 121409} {1: 122112, 0: 124064} {1: 122579, 0: 123597}
+ST/IsNewOrSuspend/ISBSE 分布: {0: 124767, 1: 121409} {1: 122112, 0: 124064} {0: 123597, 1: 122579}
 按 (Symbol,Enddate) 去重后: 31577 行（原 246176）
+重复组: 31577 个；组内 LargestHolderRate 不一致组数: 0；最大差: 0.0
 去重后 LargestHolderRate 缺失: 0 | 空字符串: 122
 Enddate 12-31 占比: 1.0000
 

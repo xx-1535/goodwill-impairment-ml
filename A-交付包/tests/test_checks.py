@@ -48,6 +48,10 @@ def main():
     feat2 = [c for c in f2.columns if c not in ("firm_id", "year", "label")]
     check(all(c.endswith("_t2") or c.endswith("_t2_3yr") for c in feat2) and len(feat2) == 40,
           f"features_t2 的 {len(feat2)} 个特征全部是 t-2 对齐")
+    ind_t1 = [c for c in t1_tree.columns if c.endswith("_isna")]
+    ind_t2 = [c for c in pl.read_parquet(DATA_PROCESSED / "features_t2_tree.parquet").columns if c.endswith("_isna")]
+    check(len(ind_t1) == 40 and len(ind_t2) == 40,
+          f"缺失指示列对全部特征统一生成（t1 {len(ind_t1)} 个、t2 {len(ind_t2)} 个）")
 
     print("== 4. 对齐正确性：roa_t1(t) == roa(t-1)，3yr 均值 ===")
     ref = base.select(["firm_id", "year", "roa", "gw_ta"]).with_columns(

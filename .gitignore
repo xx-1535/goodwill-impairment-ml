@@ -6,8 +6,7 @@ __pycache__/
 .ipynb_checkpoints/
 .pytest_cache/
 
-# ===== 原始数据大表（CSMAR 原始文件，体积大且为第三方数据，不入库；本地保留在 数据/raw data/） =====
-数据/raw data/
+# ===== 原始 10 张 CSMAR 表已随仓库提供（数据/raw data/） =====
 A-交付包/data/raw/
 
 # ===== 日志与临时 =====

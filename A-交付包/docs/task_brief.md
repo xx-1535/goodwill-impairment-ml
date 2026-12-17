@@ -32,11 +32,11 @@
 1. **样本框**：年初商誉 > 0（上年末商誉净额 > 0，合并报表、12-31、年报 A 类），修正"期末商誉>0"漏 663 正样本。
 2. **年份切分**：train 2016–2020 / val 2021 / test 2022–2023；2015 不参与训练；不随机切分。
 3. **时点对齐**：预测 t 年，X 只用 t−1 及更早；滞后必须 `gap==1` 才有效；3 年滚动 = t−1..t−3（先 shift 再 rolling，`min_samples=3`）；增长率分母 > 0。
-4. **预处理**：1%/99% 缩尾与 z-score 标准化**只在训练年拟合**；缺失：树模型原生+缺失指示，LR 训练集中位数+指示；未披露 ≠ 0。
+4. **预处理**：1%/99% 缩尾与 z-score 标准化**只在训练年拟合**；缺失：树模型原生+缺失指示，LR 训练集中位数+指示（40 个缺失指示列对全部特征统一生成）；未披露 ≠ 0。
 5. **模型**：LR（可解释基线）+ XGB + LGBM 都跑；`scale_pos_weight` 为主；SMOTE 仅作敏感性对照（面板/时序下有泄漏风险，仅作稳健性）；调参/选型只用 val；test 只用一次。
 6. **方法与实现对应**：各步骤采用的方法与做法登记在 `docs/evidence_map.md`，脚本头注释写清做法与规则。
 7. **数据保护**：`数据/` 下队友文件只读不改；改动/删除任何用户文件前先问。
-8. **仓库**：仓库根 `小组论文/`，每步 commit，最终 push 到 https://github.com/xx-1535/goodwill-impairment-ml 。`.venv/`、`数据/raw data/` 大表、`__pycache__/` 不入库。
+8. **仓库**：仓库根 `小组论文/`，每步 commit，最终 push 到 https://github.com/xx-1535/goodwill-impairment-ml 。`.venv/`、`__pycache__/` 不入库；原始 10 张表已随仓库提供。
 9. **环境**：`A-交付包/.venv` 独立环境，版本锁 `requirements.txt`。
 10. **命名**：`firm_id` String 6 位、`year` Int32、面板键 `(firm_id, year)` 唯一、列名小写蛇形。
 
@@ -48,7 +48,7 @@
   - 缩尾/标准化统计量只来自训练年（scaler 文件记录 train 年份范围）；
   - 切分后 train/val/test 年份集合无交集；
   - 滞后特征仅在 `gap==1` 时非空。
-- **样本框**：年初商誉>0 的样本数与正样本数可复现（正样本约 6315，较旧版 +663）；2016–2023 每年行数、正样本数、正样本率记录在 `outputs/tables/split_summary.csv`。
+- **样本框**：年初商誉>0 的样本数与正样本数可复现（16,362 行 / 正样本 5,803，35.47%；较期末口径 +151）；每年行数、正样本数、正样本率记录在 `outputs/tables/panel_by_year.csv` 与 `split_summary_t1.csv`。
 - **模型**：每个模型保存后读回可预测；指标可由 `outputs/predictions/*.parquet` 复算；test 指标不由 val 结果推导。
 - **可追溯**：每个数字对应 `outputs/tables/` 的文件与 `logs/` 的运行日志；`docs/evidence_map.md` 登记方法→实现脚本。
 
@@ -56,7 +56,7 @@
 
 - `A-交付包/data/interim/panel_base.parquet`：清洗后公司-年度面板（当年值 + 标签 + 来源标记）。
 - `A-交付包/data/processed/features_t1.parquet`、`features_t2.parquet`：建模用特征表（X 为 t−1 / t−2 对齐），含 `split` 列。
-- `A-交付包/outputs/tables/`：`sample_audit.csv`、`missing_report.csv`、`feature_list.csv`、`split_summary.csv`、`metrics_main.csv`、`metrics_decay.csv`、`metrics_ablation.csv`、`coef_lr.csv`、`feature_importance.csv`。
+- `A-交付包/outputs/tables/`：`sample_audit.csv`、`missing_report.csv`、`feature_list.csv`、`panel_by_year.csv`、`split_summary_t1/t2.csv`、`metrics_main.csv`、`metrics_decay.csv`、`metrics_ablation.csv`、`metrics_by_year.csv`、`metrics_bootstrap.csv`、`coef_lr.csv`、`feature_importance.csv`。
 - `A-交付包/outputs/figures/`：PR 曲线、ROC、十分位提升、时间衰减对比、分年度指标。
 - `A-交付包/outputs/models/`：LR / XGB / LGBM 模型文件 + 预处理对象 + `model_card.json`。
 - `A-交付包/outputs/predictions/test_predictions.parquet`：逐样本预测概率（供 B 做 SHAP、C 做表）。

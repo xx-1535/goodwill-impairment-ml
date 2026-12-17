@@ -4,7 +4,8 @@
 做法：
   - 按年份切分：train 2016–2020 / val 2021 / test 2022–2023，不随机打乱
   - 缩尾 1%/99%、缺失中位数填补、z-score 标准化参数只在训练年拟合，再应用到 val/test
-  - 缺失保留 + 缺失指示列（树模型原生处理缺失；LR 用训练年中位数填补 + 指示列）
+  - 缺失保留 + 缺失指示列（树模型原生处理缺失；LR 用训练年中位数填补 + 指示列）；
+    指示列对全部 40 个特征统一生成，不受任何一段样本缺失情况影响，特征结构在切分间完全一致
   - 核对键唯一、切分年份不重叠、各段样本量与正样本率
 产出：
   - data/processed/features_t1_tree.parquet / features_t1_lr.parquet（t2 同理）
@@ -65,12 +66,12 @@ def process(k):
     ss.write_csv(OUT_TABLES / f"split_summary_t{k}.csv")
     log("切分汇总:\n", ss)
 
-    # ---- 缺失指示列（只用"是否缺失"，与未来无关；对全样本计算） ----
-    na_cols = [c for c in feat_cols if df[c].null_count() > 0]
-    ind_exprs = [(pl.col(c).is_null().cast(pl.Int8).alias(f"{c}_isna")) for c in na_cols]
+    # ---- 缺失指示列：对全部特征统一生成（特征结构固定，不依赖任何一段数据的缺失情况） ----
+    ind_exprs = [(pl.col(c).is_null().cast(pl.Int8).alias(f"{c}_isna")) for c in feat_cols]
     df = df.with_columns(ind_exprs)
-    ind_cols = [f"{c}_isna" for c in na_cols]
-    log(f"缺失指示列 {len(ind_cols)} 个（对应有缺失的特征 {len(na_cols)} 个）")
+    ind_cols = [f"{c}_isna" for c in feat_cols]
+    n_na_train = sum(1 for c in feat_cols if train[c].null_count() > 0)
+    log(f"缺失指示列 {len(ind_cols)} 个（对全部 {len(feat_cols)} 个特征统一生成；其中训练年有缺失的特征 {n_na_train} 个）")
 
     # ---- 缩尾：只在训练年拟合分位 ----
     params = []

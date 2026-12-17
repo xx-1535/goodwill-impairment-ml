@@ -4,9 +4,11 @@
 做法：
   - 主指标：AUC、PR-AUC（主，类不平衡下更敏感）、Recall@Top10%、Precision@Top10%、Lift
   - 对比：t-1 vs t-2 时间衰减；财务/治理/并购特征消融；按年份分年度稳定性
+  - 稳定性：按公司（firm_id）聚类的成对 Bootstrap（B=500）给出 PR-AUC / AUC 及 XGB−LR 差值的 95% CI
   - 测试集只评价一次，主模型按 val PR-AUC 最高选出；输出指标表与图表
 产出：
-  - outputs/tables/metrics_main.csv, metrics_decay.csv, metrics_ablation.csv, metrics_by_year.csv
+  - outputs/tables/metrics_main.csv, metrics_decay.csv, metrics_ablation.csv, metrics_by_year.csv,
+    metrics_bootstrap.csv
   - outputs/figures/pr_curve_test.png, roc_curve_test.png, decile_lift.png,
     decay_t1_vs_t2.png, metrics_by_year.png
   - logs/06_evaluate.log
@@ -24,7 +26,7 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import roc_auc_score, average_precision_score, precision_recall_curve, roc_curve
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _config import OUT_TABLES, OUT_PRED, OUT_FIGURES, LOGS  # noqa: E402
+from _config import OUT_TABLES, OUT_PRED, OUT_FIGURES, LOGS, SEED  # noqa: E402
 
 LOG = []
 
@@ -89,6 +91,65 @@ def curve_plots():
     fig.tight_layout(); fig.savefig(OUT_FIGURES / "decile_lift.png"); plt.close(fig)
 
 
+def cluster_bootstrap(B=500):
+    """按公司（firm_id）聚类的成对 Bootstrap：test 集上对"公司"有放回重抽样（同一公司全部年度一起进样本），
+    计算三模型 PR-AUC / AUC 及 XGB−LR 差值的 95% 百分位置信区间。"""
+    rng = np.random.default_rng(SEED)
+    data = {}
+    for m in ["lr", "xgb", "lgbm"]:
+        d = load_pred(f"{m}_full_t1_test").sort_values(["firm_id", "year"]).reset_index(drop=True)
+        data[m] = d
+    y = data["lr"]["label"].values.astype(int)
+    for m in data:
+        assert np.array_equal(data[m]["firm_id"].values, data["lr"]["firm_id"].values)
+        assert np.array_equal(data[m]["label"].values.astype(int), y)
+    firms = data["lr"]["firm_id"].values
+    uniq = np.unique(firms)
+    idx_by_firm = {f: np.where(firms == f)[0] for f in uniq}
+    probs = {m: data[m]["prob"].values.astype(float) for m in data}
+
+    def point(yy, pp):
+        return average_precision_score(yy, pp), roc_auc_score(yy, pp)
+
+    pts = {m: point(y, probs[m]) for m in data}
+    boot = {m: {"pr_auc": [], "auc": []} for m in data}
+    boot["xgb-lr"] = {"pr_auc": [], "auc": []}
+    for _ in range(B):
+        pick = rng.integers(0, len(uniq), size=len(uniq))
+        rows = np.concatenate([idx_by_firm[uniq[j]] for j in pick])
+        yb = y[rows]
+        if yb.min() == yb.max():
+            continue
+        vals = {}
+        for m in data:
+            ap, auc = point(yb, probs[m][rows])
+            vals[m] = (ap, auc)
+            boot[m]["pr_auc"].append(ap); boot[m]["auc"].append(auc)
+        boot["xgb-lr"]["pr_auc"].append(vals["xgb"][0] - vals["lr"][0])
+        boot["xgb-lr"]["auc"].append(vals["xgb"][1] - vals["lr"][1])
+
+    rows = []
+    n_ok = len(boot["lr"]["pr_auc"])
+    for m in ["lr", "xgb", "lgbm"]:
+        for j, metric in enumerate(["pr_auc", "auc"]):
+            arr = np.array(boot[m][metric])
+            rows.append({"comparison": m, "metric": metric, "point": round(float(pts[m][j]), 5),
+                         "ci_low": round(float(np.quantile(arr, 0.025)), 5),
+                         "ci_high": round(float(np.quantile(arr, 0.975)), 5),
+                         "n_firms": int(len(uniq)), "n_boot": int(n_ok)})
+    for j, metric in enumerate(["pr_auc", "auc"]):
+        arr = np.array(boot["xgb-lr"][metric])
+        pt = pts["xgb"][j] - pts["lr"][j]
+        rows.append({"comparison": "xgb-lr", "metric": metric + "_diff", "point": round(float(pt), 5),
+                     "ci_low": round(float(np.quantile(arr, 0.025)), 5),
+                     "ci_high": round(float(np.quantile(arr, 0.975)), 5),
+                     "n_firms": int(len(uniq)), "n_boot": int(n_ok)})
+    out = pd.DataFrame(rows)
+    out.to_csv(OUT_TABLES / "metrics_bootstrap.csv", index=False)
+    log("\n聚类 Bootstrap（按公司重抽样，B=500，95% CI；metrics_bootstrap）:\n", out.to_string(index=False))
+    return out
+
+
 def main():
     log("=" * 70); log("06 评估"); log("=" * 70)
 
@@ -143,6 +204,9 @@ def main():
     byyr = pd.DataFrame(rows)
     byyr.to_csv(OUT_TABLES / "metrics_by_year.csv", index=False)
     log("\n分年度（test 2022/2023）:\n", byyr.to_string(index=False))
+
+    # ---------- 4b) 聚类 Bootstrap 置信区间（按公司重抽样） ----------
+    cluster_bootstrap(B=500)
 
     # ---------- 5) 图 ----------
     curve_plots()

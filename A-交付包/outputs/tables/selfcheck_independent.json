@@ -43,7 +43,7 @@
       "id": "C7",
       "check": "指标独立重算（逐样本预测 → AUC/PR-AUC/Recall@Top10%）",
       "status": "PASS",
-      "detail": "lr/val: AUC 0.6936 vs 0.6936, PR-AUC 0.5007 vs 0.5007；lr/test: AUC 0.6923 vs 0.6923, PR-AUC 0.5422 vs 0.5422；xgb/val: AUC 0.7083 vs 0.7083, PR-AUC 0.5268 vs 0.5268；xgb/test: AUC 0.6983 vs 0.6983, PR-AUC 0.5404 vs 0.5404；lgbm/val: AUC 0.7017 vs 0.7017, PR-AUC 0.5150 vs 0.5150；lgbm/test: AUC 0.6828 vs 0.6828, PR-AUC 0.5268 vs 0.5268"
+      "detail": "lr/val: AUC 0.6947 vs 0.6947, PR-AUC 0.5054 vs 0.5054；lr/test: AUC 0.6895 vs 0.6895, PR-AUC 0.5383 vs 0.5383；xgb/val: AUC 0.7092 vs 0.7092, PR-AUC 0.5328 vs 0.5328；xgb/test: AUC 0.6996 vs 0.6996, PR-AUC 0.5429 vs 0.5429；lgbm/val: AUC 0.7101 vs 0.7101, PR-AUC 0.5292 vs 0.5292；lgbm/test: AUC 0.6909 vs 0.6909, PR-AUC 0.5386 vs 0.5386"
     }
   ]
 }
