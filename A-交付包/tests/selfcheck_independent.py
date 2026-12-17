@@ -43,12 +43,18 @@ g["stkcd"] = g["stkcd"].astype(str).str.zfill(6)
 g["year"] = g["accper"].astype(str).str[:4].astype(int)
 g["amt"] = pd.to_numeric(g["FN_Fn01503"], errors="coerce")
 g1 = g[(g["typrep"].astype(str).str.strip() == "1") & (pd.to_numeric(g["Category"], errors="coerce") == 2)].copy()
-g1["amt"] = g1["amt"].fillna(0.0)
-ev = g1.groupby(["stkcd", "year"])["amt"].sum().reset_index()
+# 主口径：按公司-年度聚合，区分"金额非空数 / 总记录数 / 合计 / 最大值"
+grp = g1.groupby(["stkcd", "year"]).agg(
+    n_records=("amt", "size"), n_nonnull=("amt", "count"), amt_sum=("amt", "sum"), amt_max=("amt", "max")).reset_index()
+# 正 = 观察合计 > 0；负 = 金额完整（n_nonnull==n_records）且合计 <= 0；其余为未知（剔除）
+grp["label"] = np.where(grp["amt_sum"] > 0, 1,
+                        np.where(grp["n_nonnull"] == grp["n_records"], 0, np.nan))
+grp = grp.dropna(subset=["label"])
+ev = grp[["stkcd", "year", "label"]].rename(columns={"label": "amt"})
 ev_pos = ev[ev["amt"] > 0]
 n_ev_all, n_ev_pos = len(ev), len(ev_pos)
-rec("C1", "原始商誉表独立重算（typrep=1, Category=2, 本期增加合计>0）", n_ev_pos == 6315,
-    f"商誉事件公司-年 {n_ev_all}，正事件 {n_ev_pos}（期望 6315）")
+rec("C1", "原始商誉表独立重算（typrep=1, Category=2，观察合计>0 判正）", n_ev_pos == 6315,
+    f"可判标签公司-年 {n_ev_all}，正事件 {n_ev_pos}（期望 6315，全样本可判正事件；未知标签 6442 组不判正）")
 
 # ---------- C2 样本框独立重算 ----------
 bs = pl.read_csv(RAW / "资产负债表" / "FS_Combas.csv", schema_overrides={"Stkcd": pl.String})
@@ -61,18 +67,26 @@ bs = (bs.filter((pl.col("Typrep") == "A") & pl.col("Accper").str.ends_with("12-3
 bs = bs.with_columns(pl.col("goodwill").shift(1).over("Stkcd").alias("gw_prev"),
                      (pl.col("year") - pl.col("year").shift(1).over("Stkcd")).alias("gap"))
 samp = bs.filter((pl.col("gw_prev") > 0) & (pl.col("gap") == 1) & (pl.col("year") >= 2016) & (pl.col("year") <= 2023))
+# 主口径标签：可判标签（正=观察合计>0，负=金额完整且合计<=0）；无记录=0（A1 假设）
 lab = pl.from_pandas(ev[["stkcd", "year", "amt"]]).rename({"stkcd": "Stkcd"}).with_columns(
-    (pl.col("amt") > 0).cast(pl.Int8).alias("raw_label"))
-samp2 = samp.join(lab.select(["Stkcd", "year", "raw_label"]), on=["Stkcd", "year"], how="left").with_columns(
-    pl.col("raw_label").fill_null(0))
-n_row, n_pos = samp2.height, int(samp2["raw_label"].sum())
+    (pl.col("amt") > 0).cast(pl.Int8).alias("raw_label")).select(["Stkcd", "year", "raw_label"])
+# 有商誉记录（含不可判定）的键集合 = g1 明细层去重；无记录的公司-年记 0
+rec_keys = pl.from_pandas(g1[["stkcd", "year"]].drop_duplicates()).rename({"stkcd": "Stkcd"}).with_columns(
+    pl.lit(1).cast(pl.Int8).alias("has_rec"))
+samp2 = samp.join(lab, on=["Stkcd", "year"], how="left").join(rec_keys, on=["Stkcd", "year"], how="left")
+samp2 = samp2.with_columns(
+    pl.when(pl.col("raw_label").is_not_null()).then(pl.col("raw_label"))
+      .when(pl.col("has_rec").is_null()).then(pl.lit(0))   # 无商誉记录 → 未发生减值（A1）
+      .otherwise(None).alias("label"))                       # 有记录但金额不可判定 → 未知，剔除
+samp3 = samp2.filter(pl.col("label").is_not_null())
+n_row, n_pos = samp3.height, int(samp3["label"].sum())
 ps = pl.read_parquet(INTERIM / "panel_sample.parquet")
-key_self = set(zip(samp2["Stkcd"].to_list(), samp2["year"].to_list()))
+key_self = set(zip(samp3["Stkcd"].to_list(), samp3["year"].to_list()))
 key_saved = set(zip(ps["firm_id"].to_list(), ps["year"].to_list()))
 same_keys = key_self == key_saved
 saved_pos = int(ps["label"].sum())
-rec("C2", "样本框独立重算（年初商誉>0, gap==1, 2016–2023）",
-    n_row == 16362 and n_pos == 5803 and same_keys and saved_pos == 5803,
+rec("C2", "样本框独立重算（年初商誉>0, gap==1, 2016–2023；主口径标签）",
+    n_row == 12354 and n_pos == 5803 and same_keys and saved_pos == 5803,
     f"独立重算 {n_row} 行 / 正样本 {n_pos}；落盘 panel_sample {ps.height} 行 / 正样本 {saved_pos}；键集合完全一致={same_keys}")
 
 # ---------- C3 随机抽 3 个正样本回原始表 ----------

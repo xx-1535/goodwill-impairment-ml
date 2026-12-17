@@ -9,6 +9,7 @@
 | 读表与类型控制 | 股票代码按字符串 6 位读入（防前导零丢失）；数值由下游显式转 Float64 | 01–07、`_io_utils.py` |
 | 数据体检 | 逐表核对行数、完整重复、业务键唯一性、缺失、日期口径与筛选后行数；重复组内第一大股东持股一致性（含空/非空混合）核验并输出 `top1_dedup_audit.csv`；构建脚本去重前加断言 | 01, 02 |
 | 缺失处理 | 区分「无记录 / 未披露 / 算不出」；不把未披露当 0；缺失保留；对全部 40 个特征统一生成缺失指示列（结构固定） | 01–04 |
+| 标签口径（金额缺失专项） | 原始金额空值率 59.6%、CSMAR 未说明空值=0 → 主口径：正=观察合计>0；负=金额完整且合计≤0 或无记录；有记录但金额不可判定 → 剔除（不猜 0） | 02 |
 | 多表连接 | 以 `(firm_id, year)` 为键左连接，`validate="m:1"`，连接前后行数守恒 | 02 |
 | 面板与时间对齐 | 联合键唯一；缺期保留缺失；`shift`/`rolling` 按公司分组；年份相邻（`gap==1`）才取滞后；分母 > 0 才算比率 | 02, 03 |
 | 时点对齐（防前视偏差） | 预测 t 年只用 t−1 及更早；3 年滚动 = t−1..t−3（先 rolling 再 shift，`min_samples=3`） | 03 |
@@ -29,6 +30,7 @@
 | 敏感性分析 | 剔除 `vam_completion` 特征及指示列、沿用已选超参重训，比较 PR-AUC 变化 | 08 |
 | 公告日时点校验 | 读定期报告年报公告日，按决策日（t 年 12 月 31 日）校验特征所用年报是否已披露（保守排除同日）且标签年度年报尚未披露；未匹配标记不删除 | 09 |
 | 学习率敏感性 | 同一 LGBM 结构下 learning_rate 0.03 vs 0.05 对照（早停 50），比较最佳迭代与 val/test PR-AUC | 10 |
+| 未核实样本敏感性 | 剔除 t-1 公告日未匹配样本后重新切分 + 重新拟合预处理 + 用已选超参重训，比较 val/test 指标 | 11 |
 | SHAP（成员 B 负责） | 导出测试集特征矩阵与训练集背景样本，供 SHAP 计算 | 07 |
 | 文本特征（成员 B 负责） | 词典法 / 零样本 BERT 文本风险特征，按 `(firm_id, year)` merge 接入 | — |
 
@@ -54,3 +56,7 @@
 | 5 建模 | `05_train_models.py` | 模型文件、逐样本预测、`model_selection.csv` |
 | 6 评估 | `06_evaluate.py` | `metrics_*.csv`、`figures` |
 | 7 导出 | `07_export_for_shap.py` | `test_predictions`、SHAP 输入 |
+| 8 敏感性 | `08_sensitivity_vam.py` | `metrics_sensitivity_vam.csv` |
+| 9 公告日校验 | `09_announce_date_check.py` | `announce_date_audit.csv`、`panel_announce_dates.parquet` |
+| 10 学习率敏感性 | `10_lgbm_lr_sensitivity.py` | `metrics_lgbm_lr_sensitivity.csv` |
+| 11 未核实样本敏感性 | `11_unverified_sensitivity.py` | `metrics_unverified_sensitivity.csv` |

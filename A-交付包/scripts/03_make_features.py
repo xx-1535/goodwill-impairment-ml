@@ -118,8 +118,8 @@ def main():
         d = build_lag_table(base, k)
         feat_cols = [c for c in d.columns if c.endswith(f"_t{k}") or c.endswith(f"_t{k}_3yr")]
         log(f"特征列数: {len(feat_cols)}")
-        # 仅保留样本框内行（年初商誉>0），预测年份 2016–2023
-        d = d.filter(pl.col("in_sample") == 1)
+        # 仅保留年初商誉>0且标签可判定的行，预测年份 2016–2023；金额未知不猜作0
+        d = d.filter((pl.col("in_sample") == 1) & pl.col("label").is_not_null())
         log(f"样本框(in_sample=1): {d.shape[0]} 行, 年份 {d['year'].min()}-{d['year'].max()}")
         keep = ["firm_id", "year", "label"] + feat_cols
         out = d.select(keep)

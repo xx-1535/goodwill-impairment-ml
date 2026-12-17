@@ -1,0 +1,4 @@
+model,main_test_pr_auc,verified_test_pr_auc,delta
+lr,0.80408,0.79246,-0.01162
+xgb,0.81654,0.82011,0.00357
+lgbm,0.82201,0.81347,-0.00854

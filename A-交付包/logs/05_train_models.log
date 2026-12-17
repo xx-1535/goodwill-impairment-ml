@@ -2,20 +2,20 @@
 05 建模：LR / XGBoost / LightGBM
 ======================================================================
 
-===== t-1 特征 ===== tree: 16362 行, 80 列(含 40 指示) | lr: 16362 行, 80 列
-train: 9368 行, 正样本 3277 (34.98%); scale_pos_weight=1.859
-LR best C=0.001, val PR-AUC=0.5054; 系数表 → coef_lr.csv
-LR(不加权) best C=0.001, val PR-AUC=0.5052; 系数表 → coef_lr_unweighted.csv
-  XGB depth=2: best_iter=74, val PR-AUC=0.5259
-  XGB depth=3: best_iter=93, val PR-AUC=0.5284
-  XGB depth=4: best_iter=97, val PR-AUC=0.5328
-  XGB depth=5: best_iter=84, val PR-AUC=0.5279
-XGB best depth=4, val PR-AUC=0.5328; 重要性 → feature_importance_xgb.csv
-  LGBM leaves=7: best_iter=10, val PR-AUC=0.4982
-  LGBM leaves=15: best_iter=11, val PR-AUC=0.5047
-  LGBM leaves=31: best_iter=13, val PR-AUC=0.5150
-  LGBM leaves=63: best_iter=20, val PR-AUC=0.5292
-LGBM best leaves=63, val PR-AUC=0.5292; 重要性 → feature_importance_lgbm.csv
+===== t-1 特征 ===== tree: 12354 行, 80 列(含 40 指示) | lr: 12354 行, 80 列
+train: 7450 行, 正样本 3277 (43.99%); scale_pos_weight=1.273
+LR best C=10.0, val PR-AUC=0.7784; 系数表 → coef_lr.csv
+LR(不加权) best C=10.0, val PR-AUC=0.7783; 系数表 → coef_lr_unweighted.csv
+  XGB depth=2: best_iter=483, val PR-AUC=0.8066
+  XGB depth=3: best_iter=500, val PR-AUC=0.8192
+  XGB depth=4: best_iter=458, val PR-AUC=0.8250
+  XGB depth=5: best_iter=455, val PR-AUC=0.8351
+XGB best depth=5, val PR-AUC=0.8351; 重要性 → feature_importance_xgb.csv
+  LGBM leaves=7: best_iter=500, val PR-AUC=0.8246
+  LGBM leaves=15: best_iter=324, val PR-AUC=0.8289
+  LGBM leaves=31: best_iter=372, val PR-AUC=0.8404
+  LGBM leaves=63: best_iter=177, val PR-AUC=0.8412
+LGBM best leaves=63, val PR-AUC=0.8412; 重要性 → feature_importance_lgbm.csv
 
 ===== 消融实验（k=1，val 选参已完成，用固定超参重训） =====
   变体 fin: 24 特征 + 24 指示
@@ -23,29 +23,29 @@ LGBM best leaves=63, val PR-AUC=0.5292; 重要性 → feature_importance_lgbm.cs
   变体 fin_gov_ma: 40 特征 + 40 指示
 
 ===== SMOTE 敏感性对照（LR, 训练集内部过采样，sampling_strategy=1.0 至 1:1） =====
-  SMOTE 后训练集: 12182 行, 正样本 6091 (50.00%)
-  SMOTE-LR val PR-AUC=0.5008
+  SMOTE 后训练集: 8346 行, 正样本 4173 (50.00%)
+  SMOTE-LR val PR-AUC=0.7794
 
-===== t-2 特征 ===== tree: 16362 行, 80 列(含 40 指示) | lr: 16362 行, 80 列
-train: 9368 行, 正样本 3277 (34.98%); scale_pos_weight=1.859
-  XGB depth=2: best_iter=186, val PR-AUC=0.5311
-  XGB depth=3: best_iter=60, val PR-AUC=0.5339
-  XGB depth=4: best_iter=157, val PR-AUC=0.5405
-  XGB depth=5: best_iter=244, val PR-AUC=0.5543
-  LGBM leaves=7: best_iter=10, val PR-AUC=0.5013
-  LGBM leaves=15: best_iter=15, val PR-AUC=0.5235
-  LGBM leaves=31: best_iter=15, val PR-AUC=0.5264
-  LGBM leaves=63: best_iter=72, val PR-AUC=0.5554
+===== t-2 特征 ===== tree: 12354 行, 80 列(含 40 指示) | lr: 12354 行, 80 列
+train: 7450 行, 正样本 3277 (43.99%); scale_pos_weight=1.273
+  XGB depth=2: best_iter=500, val PR-AUC=0.8021
+  XGB depth=3: best_iter=500, val PR-AUC=0.8167
+  XGB depth=4: best_iter=455, val PR-AUC=0.8202
+  XGB depth=5: best_iter=470, val PR-AUC=0.8246
+  LGBM leaves=7: best_iter=481, val PR-AUC=0.8159
+  LGBM leaves=15: best_iter=359, val PR-AUC=0.8316
+  LGBM leaves=31: best_iter=314, val PR-AUC=0.8325
+  LGBM leaves=63: best_iter=146, val PR-AUC=0.8291
 
 模型选择汇总（val PR-AUC，前 10）:
-  k    variant model                                                                                                                                                                                             params  val_pr_auc  val_auc  val_recall_top10  chosen
- 2       full  lgbm                                                    {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 72, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.55538      NaN               NaN    True
- 2       full   xgb {"max_depth": 5, "learning_rate": 0.05, "n_estimators": 244, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.55435      NaN               NaN    True
- 2       full   xgb {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 157, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.54049      NaN               NaN   False
- 2       full   xgb  {"max_depth": 3, "learning_rate": 0.05, "n_estimators": 60, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53385      NaN               NaN   False
- 1       full   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 97, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53283      NaN               NaN    True
- 1 fin_gov_ma   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 97, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53283      NaN               NaN    True
- 2       full   xgb {"max_depth": 2, "learning_rate": 0.05, "n_estimators": 186, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53113      NaN               NaN   False
- 1 fin_gov_ma  lgbm                                                    {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 20, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52921      NaN               NaN    True
- 1       full  lgbm                                                    {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 20, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52921      NaN               NaN    True
- 1       full   xgb  {"max_depth": 3, "learning_rate": 0.05, "n_estimators": 93, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.52837      NaN               NaN   False
+  k    variant model                                                                                                                                                                                              params  val_pr_auc  val_auc  val_recall_top10  chosen
+ 1    fin_gov  lgbm                                                   {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 152, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.84254      NaN               NaN    True
+ 1       full  lgbm                                                   {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 177, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.84116      NaN               NaN    True
+ 1 fin_gov_ma  lgbm                                                   {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 177, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.84116      NaN               NaN    True
+ 1       full  lgbm                                                   {"num_leaves": 31, "learning_rate": 0.05, "n_estimators": 372, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.84042      NaN               NaN   False
+ 1       full   xgb {"max_depth": 5, "learning_rate": 0.05, "n_estimators": 455, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.83511      NaN               NaN    True
+ 1 fin_gov_ma   xgb {"max_depth": 5, "learning_rate": 0.05, "n_estimators": 455, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.83511      NaN               NaN    True
+ 2       full  lgbm                                                   {"num_leaves": 31, "learning_rate": 0.05, "n_estimators": 314, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.83253      NaN               NaN    True
+ 2       full  lgbm                                                   {"num_leaves": 15, "learning_rate": 0.05, "n_estimators": 359, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.83156      NaN               NaN   False
+ 2       full  lgbm                                                   {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 146, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.82906      NaN               NaN   False
+ 1       full  lgbm                                                   {"num_leaves": 15, "learning_rate": 0.05, "n_estimators": 324, "scale_pos_weight": 1.2734208117180348, "subsample": 0.8, "colsample_bytree": 0.8}     0.82886      NaN               NaN   False

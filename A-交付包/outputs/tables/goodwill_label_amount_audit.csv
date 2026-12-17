@@ -1,0 +1,21 @@
+metric,value,note
+raw_rows,45179,FN_FN015 原始全部行
+raw_amount_null,26916,原始金额字段为空
+raw_amount_nonnull,18263,原始金额字段非空
+raw_amount_null_rate,0.595764,原始金额字段空值比例
+filtered_rows,45165,typrep=1、12-31、Category=2
+filtered_amount_null,26902,筛选后金额为空
+filtered_amount_nonnull,18263,筛选后金额非空
+filtered_amount_null_rate,0.595638,筛选后金额空值比例
+amount_positive_rows,17136,筛选后金额>0 的记录数
+amount_zero_rows,1061,筛选后金额=0 的记录数
+amount_negative_rows,66,筛选后金额<0 的记录数（含义待核实）
+firm_year_groups,12980,筛选后公司-年度组数
+groups_amount_complete,3639,组内金额全部非空
+groups_amount_partial,2924,组内金额部分为空
+groups_amount_all_null,6417,组内金额全部为空
+all_null_group_rows,18446,金额全空组对应原始筛选行数
+all_null_group_with_other_nonnull,18446,金额全空但单位名称/事项非空的行数；本表除金额外无其他数值字段可判正负
+polars_sum_all_null_result,0,Polars sum 对全空组返回 0；旧口径因此将未知当成负样本
+groups_sum_nonpositive_but_any_positive,2,已观察合计<=0但至少一条金额>0 的组数
+field_dictionary_blank_means_zero,未说明,CSMAR 字段说明仅称‘明细项目本期增加额’，未说明空值=0

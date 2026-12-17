@@ -194,24 +194,24 @@ def main():
     abl = pd.DataFrame(rows)
     abl.to_csv(OUT_TABLES / "metrics_ablation.csv", index=False)
     log("\n消融实验（metrics_ablation）:\n", abl.to_string(index=False))
-    # 消融宽表：每个模型 × 变体一行，val/test 并排，附相对 fin 的增量，便于检查方向是否跨样本一致
+    # 消融宽表：每个模型一行，val/test 各自的 fin / fin_gov / fin_gov_ma PR-AUC，
+    # 并显式计算治理增量(fin_gov-fin)与并购增量(fin_gov_ma-fin_gov)，区分边际增量与整体增量
+    def _pv(m, v, split):
+        return float(abl[(abl["model"] == m) & (abl["variant"] == v) & (abl["split"] == split)]["pr_auc"].iloc[0])
     wide_rows = []
-    vorder = {"fin": 0, "fin_gov": 1, "fin_gov_ma": 2}
     for m in ["lr", "xgb", "lgbm"]:
-        base_val = abl[(abl["model"] == m) & (abl["variant"] == "fin") & (abl["split"] == "val")]["pr_auc"].iloc[0]
-        base_test = abl[(abl["model"] == m) & (abl["variant"] == "fin") & (abl["split"] == "test")]["pr_auc"].iloc[0]
-        for v in ["fin", "fin_gov", "fin_gov_ma"]:
-            sub = abl[(abl["model"] == m) & (abl["variant"] == v)]
-            rv = sub[sub["split"] == "val"].iloc[0]; rt = sub[sub["split"] == "test"].iloc[0]
-            wide_rows.append({"model": m, "variant": v,
-                              "val_pr_auc": float(rv["pr_auc"]), "test_pr_auc": float(rt["pr_auc"]),
-                              "val_auc": float(rv["auc"]), "test_auc": float(rt["auc"]),
-                              "val_delta_vs_fin": round(float(rv["pr_auc"]) - float(base_val), 5),
-                              "test_delta_vs_fin": round(float(rt["pr_auc"]) - float(base_test), 5),
-                              "order": vorder[v]})
-    abl_wide = pd.DataFrame(wide_rows).sort_values(["model", "order"]).drop(columns="order")
+        for split in ["val", "test"]:
+            fin = _pv(m, "fin", split); gov = _pv(m, "fin_gov", split); ma = _pv(m, "fin_gov_ma", split)
+            wide_rows.append({
+                "model": m, "split": split,
+                "fin_pr_auc": round(fin, 5), "fin_gov_pr_auc": round(gov, 5), "fin_gov_ma_pr_auc": round(ma, 5),
+                "governance_increment": round(gov - fin, 5),   # 治理边际增量 = fin_gov - fin
+                "ma_increment": round(ma - gov, 5),            # 并购边际增量 = fin_gov_ma - fin_gov
+                "overall_vs_fin": round(ma - fin, 5),          # 整体增量 = fin_gov_ma - fin
+            })
+    abl_wide = pd.DataFrame(wide_rows)
     abl_wide.to_csv(OUT_TABLES / "metrics_ablation_wide.csv", index=False)
-    log("\n消融宽表（val vs test 并排；metrics_ablation_wide）:\n", abl_wide.to_string(index=False))
+    log("\n消融宽表（val/test 的 fin/fin_gov/fin_gov_ma PR-AUC 与边际增量；metrics_ablation_wide）:\n", abl_wide.to_string(index=False))
 
     # ---------- 4) 分年度稳定性（test 年 2022/2023；主模型三模型） ----------
     rows = []

@@ -69,8 +69,8 @@ def main():
     cf, d3 = load_fin("cf", {"D000100000": "ocf"})
     assert d1 == 0 and d2 == 0 and d3 == 0, "三表存在 (firm_id, year) 重复，先查源"
 
-    # ---- 2. 商誉表 + 标签 ----
-    log("\n[2] 商誉表 FN_FN015：typrep==1 合并报表、Category==2 减值准备，本期增加额求和→label")
+    # ---- 2. 商誉表 + 标签（金额缺失专项审计；不可判定标签不进入建模样本） ----
+    log("\n[2] 商誉表 FN_FN015：typrep==1 合并报表、Category==2 减值准备")
     gw_raw = read_xlsx_str(FILES["goodwill"])
     n_gw_raw = gw_raw.shape[0]
     gw = (gw_raw
@@ -82,18 +82,71 @@ def main():
               pl.col("FN_Fn01503").cast(pl.Float64, strict=False).alias("amt"),
           ]))
     n_t2 = gw.filter(pl.col("typrep") == "2").shape[0]
-    gw = (gw.filter(pl.col("typrep") == "1")
+    gf = (gw.filter(pl.col("typrep") == "1")
             .filter(pl.col("accper").cast(pl.String).str.ends_with("12-31"))
-            .filter(pl.col("Category") == 2)
-            .group_by(["firm_id", "year"])
-            .agg(pl.col("amt").sum().alias("impair_amt")))
-    gw = gw.with_columns((pl.col("impair_amt") > 0).cast(pl.Int8).alias("label"))
-    log(f"  原 {n_gw_raw} 行, 剔 typrep==2 共 {n_t2} 行 → 聚合后 {gw.shape[0]} 公司-年, 减值公司-年 {int(gw['label'].sum())}")
+            .filter(pl.col("Category") == 2))
+    gw = (gf.group_by(["firm_id", "year"])
+            .agg([
+                pl.len().alias("n_records"),
+                pl.col("amt").is_not_null().sum().alias("n_amount_nonnull"),
+                pl.col("amt").null_count().alias("n_amount_null"),
+                pl.col("amt").sum().alias("amt_sum_observed"),
+                pl.col("amt").max().alias("amt_max"),
+                pl.col("amt").min().alias("amt_min"),
+            ]))
+    gw = gw.with_columns([
+        pl.when(pl.col("n_amount_nonnull") > 0).then(pl.col("amt_sum_observed")).otherwise(None).alias("impair_amt"),
+        (pl.col("n_amount_null") == 0).alias("amount_complete"),
+        pl.lit(1).cast(pl.Int8).alias("has_gw_record"),
+    ])
+    # 正标签必须有已观察的正合计；负标签要求金额完整且合计<=0；其余为未知，不猜作 0
+    gw = gw.with_columns([
+        pl.when(pl.col("impair_amt") > 0).then(pl.lit(1))
+          .when(pl.col("amount_complete") & pl.col("impair_amt").is_not_null()).then(pl.lit(0))
+          .otherwise(None).cast(pl.Int8).alias("label"),
+        pl.when((pl.col("impair_amt") > 0) & pl.col("amount_complete")).then(pl.lit("positive_complete"))
+          .when(pl.col("impair_amt") > 0).then(pl.lit("positive_partial"))
+          .when(pl.col("n_amount_nonnull") == 0).then(pl.lit("unknown_all_null"))
+          .when(pl.col("amount_complete")).then(pl.lit("negative_complete"))
+          .otherwise(pl.lit("unknown_partial_nonpositive")).alias("label_status"),
+    ])
+    log(f"  原 {n_gw_raw} 行, 剔 typrep==2 共 {n_t2} 行 → 聚合后 {gw.shape[0]} 公司-年, "
+        f"可判正 {int(gw['label'].sum())}, 标签未知 {gw['label'].null_count()}")
     rec("goodwill", "rows_raw", n_gw_raw)
     rec("goodwill", "typrep2_rows_removed", n_t2)
     rec("goodwill", "firm_years_labeled", gw.shape[0])
-    rec("goodwill", "positives", int(gw["label"].sum()))
-    log(f"  负值/零值 impair_amt 行: {gw.filter(pl.col('impair_amt') <= 0).shape[0]}")
+    rec("goodwill", "positives_observed", int(gw["label"].sum()))
+    rec("goodwill", "unknown_label_groups", gw["label"].null_count())
+
+    # 金额缺失专项审计：原始行、筛选行、公司-年度组三级
+    la = []
+    def lrec(metric, value, note=""):
+        la.append({"metric": metric, "value": value, "note": note})
+    lrec("raw_rows", n_gw_raw, "FN_FN015 原始全部行")
+    lrec("raw_amount_null", int(gw_raw["FN_Fn01503"].is_null().sum()), "原始金额字段为空")
+    lrec("raw_amount_nonnull", int(gw_raw["FN_Fn01503"].is_not_null().sum()), "原始金额字段非空")
+    lrec("raw_amount_null_rate", round(float(gw_raw["FN_Fn01503"].is_null().mean()), 6), "原始金额字段空值比例")
+    lrec("filtered_rows", gf.shape[0], "typrep=1、12-31、Category=2")
+    lrec("filtered_amount_null", int(gf["amt"].null_count()), "筛选后金额为空")
+    lrec("filtered_amount_nonnull", int(gf["amt"].is_not_null().sum()), "筛选后金额非空")
+    lrec("filtered_amount_null_rate", round(float(gf["amt"].is_null().mean()), 6), "筛选后金额空值比例")
+    lrec("amount_positive_rows", int(gf.filter(pl.col("amt") > 0).shape[0]), "筛选后金额>0 的记录数")
+    lrec("amount_zero_rows", int(gf.filter(pl.col("amt") == 0).shape[0]), "筛选后金额=0 的记录数")
+    lrec("amount_negative_rows", int(gf.filter(pl.col("amt") < 0).shape[0]), "筛选后金额<0 的记录数（含义待核实）")
+    lrec("firm_year_groups", gw.shape[0], "筛选后公司-年度组数")
+    lrec("groups_amount_complete", int(gw.filter(pl.col("n_amount_null") == 0).shape[0]), "组内金额全部非空")
+    lrec("groups_amount_partial", int(gw.filter((pl.col("n_amount_null") > 0) & (pl.col("n_amount_nonnull") > 0)).shape[0]), "组内金额部分为空")
+    lrec("groups_amount_all_null", int(gw.filter(pl.col("n_amount_nonnull") == 0).shape[0]), "组内金额全部为空")
+    allnull_keys = gw.filter(pl.col("n_amount_nonnull") == 0).select(["firm_id", "year"])
+    allnull_rows = gf.join(allnull_keys, on=["firm_id", "year"], how="semi")
+    lrec("all_null_group_rows", allnull_rows.shape[0], "金额全空组对应原始筛选行数")
+    lrec("all_null_group_with_other_nonnull", int(allnull_rows.filter(pl.col("FN_Fn01501").is_not_null()).shape[0]),
+         "金额全空但单位名称/事项非空的行数；本表除金额外无其他数值字段可判正负")
+    lrec("polars_sum_all_null_result", 0.0, "Polars sum 对全空组返回 0；旧口径因此将未知当成负样本")
+    lrec("groups_sum_nonpositive_but_any_positive", int(gw.filter((pl.col("amt_sum_observed") <= 0) & (pl.col("amt_max") > 0)).shape[0]),
+         "已观察合计<=0但至少一条金额>0 的组数")
+    lrec("field_dictionary_blank_means_zero", "未说明", "CSMAR 字段说明仅称‘明细项目本期增加额’，未说明空值=0")
+    pl.DataFrame(la).write_csv(OUT_TABLES / "goodwill_label_amount_audit.csv")
 
     # ---- 3. 治理四表 ----
     log("\n[3] 治理四表")
@@ -231,22 +284,68 @@ def main():
         df = df.join(t, on=["firm_id", "year"], how="left", validate="m:1")
         assert df.shape[0] == before, f"join {name} 行数膨胀"
         log(f"  join {name}: 行数 {df.shape[0]}（守恒）")
-    # 假设填充（第 12 条，写入 data_dictionary）
+    # 无商誉减值记录仍按 A1 假设记 0；有记录但金额不可判定的 label 保持缺失，不进入建模样本
     df = df.with_columns([
-        pl.col("label").fill_null(0).cast(pl.Int8),
+        pl.col("label_status").fill_null("negative_no_record"),
+        pl.col("has_gw_record").fill_null(0).cast(pl.Int8),
+    ])
+    df = df.with_columns([
+        pl.when(pl.col("label_status") == "negative_no_record").then(pl.lit(0)).otherwise(pl.col("label")).cast(pl.Int8).alias("label"),
         pl.col("has_vam").fill_null(0).cast(pl.Int8),
         pl.col("vam_count").fill_null(0).cast(pl.Int32),
         pl.col("merge_count").fill_null(0).cast(pl.Int32),
     ])
-    rec("assumption", "label_null_to_zero", True, "商誉表无减值记录=当年未发生减值（仅样本框内使用）")
-    smp = df.filter(pl.col("in_sample") == 1)
+    rec("assumption", "no_gw_record_to_zero", True, "无商誉减值记录=当年未发生减值（假设 A1）；有记录但金额不可判定不进入建模样本")
+    smp_potential = df.filter(pl.col("in_sample") == 1)
+    smp = smp_potential.filter(pl.col("label").is_not_null())
     log(f"  连接后全量: {df.shape[0]} 行 × {df.shape[1]} 列")
-    log(f"  样本框(in_sample=1): {smp.shape[0]} 行；正样本 {int(smp['label'].sum())} ({smp['label'].mean():.2%})")
+    log(f"  年初商誉>0潜在样本: {smp_potential.shape[0]} 行；剔除标签未知 {smp_potential.shape[0]-smp.shape[0]} 行")
+    log(f"  可判定标签建模样本: {smp.shape[0]} 行；正样本 {int(smp['label'].sum())} ({smp['label'].mean():.2%})")
     rec("panel_base", "rows_all", df.shape[0])
     rec("panel_base", "cols", df.shape[1])
     rec("panel_base", "rows_sample", smp.shape[0])
     rec("panel_base", "positives_sample", int(smp["label"].sum()))
     rec("panel_base", "positive_rate_sample", round(float(smp["label"].mean()), 4))
+    rec("panel_base", "rows_potential_before_label_exclusion", smp_potential.shape[0])
+    rec("panel_base", "rows_excluded_unknown_label", smp_potential.shape[0] - smp.shape[0])
+
+    # 不同金额缺失处理规则对潜在样本标签的影响（主口径=identifiable_label）
+    sens = []
+    def add_sens(rule, description, labels, note=""):
+        valid = labels.is_not_null()
+        n = int(valid.sum())
+        pos = int(labels.drop_nulls().sum())
+        cmp = pl.DataFrame({"new_label": labels, "old_label": old_label}).filter(valid)
+        changed = int(cmp.filter(pl.col("new_label") != pl.col("old_label")).height)
+        sens.append({"rule": rule, "description": description, "sample_rows": n,
+                     "positives": pos, "positive_rate": round(pos / n, 6) if n else None,
+                     "excluded_vs_potential": smp_potential.shape[0] - n,
+                     "labels_changed_vs_old_on_retained": changed, "note": note})
+    old_label = smp_potential["label"].fill_null(0)
+    add_sens("old_all_null_as_zero", "旧口径：全空组求和为0；部分缺失按已观察合计", old_label,
+             "将未知金额当负样本，不再采用")
+    add_sens("identifiable_label_main", "主口径：观察合计>0为正；完整记录合计<=0或无记录为负；其余未知剔除",
+             smp_potential["label"], "有记录但金额不可判定的不猜作0")
+    only_allnull_unknown = smp_potential.select(
+        pl.when(pl.col("label_status") == "unknown_all_null").then(None).otherwise(pl.col("label").fill_null(0)).alias("x")
+    ).to_series()
+    add_sens("all_null_unknown_only", "仅全空组剔除；部分缺失且合计<=0仍判负", only_allnull_unknown,
+             "较宽松敏感性口径")
+    complete_only = smp_potential.select(
+        pl.when((pl.col("has_gw_record") == 1) & (pl.col("n_amount_null") > 0))
+          .then(None).otherwise(pl.col("label").fill_null(0)).alias("x")
+    ).to_series()
+    add_sens("complete_amount_only", "有记录组只要任一金额为空即剔除；无记录仍按0", complete_only,
+             "最严格完整性口径，可能引入选择偏差")
+    any_positive = smp_potential.select(
+        (pl.when((pl.col("has_gw_record") == 1) & (pl.col("amt_max") > 0)).then(pl.lit(1))
+           .when((pl.col("has_gw_record") == 1) & (pl.col("n_amount_nonnull") > 0)).then(pl.lit(0))
+           .when(pl.col("has_gw_record") == 0).then(pl.lit(0)).otherwise(None).cast(pl.Int8).alias("x"))
+    ).to_series()
+    add_sens("any_observed_positive", "任一已观察金额>0即正；全空组剔除；其余非正观察判负", any_positive,
+             "用于评估净额求和与任一正值规则差异")
+    pl.DataFrame(sens).write_csv(OUT_TABLES / "goodwill_label_sensitivity.csv")
+    log("\n标签金额缺失处理口径对照:\n", pl.DataFrame(sens))
 
     # ---- 8. 当年派生比率（在报告年度 y 上计算；预测对齐在 03） ----
     log("\n[8] 当年派生指标（分母有效性检查：分母<=0 置空）")
@@ -274,7 +373,7 @@ def main():
     ).drop(["rev_prev", "year_prev2", "year_prev"])
 
     df = df.sort(["firm_id", "year"])
-    smp = df.filter(pl.col("in_sample") == 1)
+    smp = df.filter((pl.col("in_sample") == 1) & pl.col("label").is_not_null())
     # 缺失报告（样本框内）
     miss = []
     for c in smp.columns:

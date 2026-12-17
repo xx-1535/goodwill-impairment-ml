@@ -37,9 +37,19 @@ def main():
     check(f1.select(["firm_id", "year"]).is_duplicated().sum() == 0, "features_t1 (firm_id, year) 唯一")
 
     print("== 2. 样本框 ==")
-    check(smp.shape[0] == 16362, f"panel_sample 行数 16362（实际 {smp.shape[0]}）")
+    check(smp.shape[0] == 12354, f"panel_sample 行数 12354（实际 {smp.shape[0]}）")
     check(int(smp["label"].sum()) == 5803, f"样本框正样本 5803（实际 {int(smp['label'].sum())}）")
     check(set(smp["year"].unique().to_list()) == set(range(2016, 2024)), "样本年份 2016–2023")
+    # 标签金额缺失专项审计：主口径应剔除未知标签，未知=0
+    gw_sens = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_sensitivity.csv")
+    gw_main = gw_sens.filter(pl.col("rule") == "identifiable_label_main")
+    check(gw_main["sample_rows"][0] == 12354, f"主口径样本 12354（实际 {gw_main['sample_rows'][0]}）")
+    check(gw_main["positives"][0] == 5803, f"主口径正样本 5803（实际 {gw_main['positives'][0]}）")
+    check(gw_main["excluded_vs_potential"][0] == 4008, f"剔除未知标签 4008（实际 {gw_main['excluded_vs_potential'][0]}）")
+    gw_amt = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_amount_audit.csv")
+    amt_map = dict(zip(gw_amt["metric"].cast(pl.String).to_list(), gw_amt["value"].to_list()))
+    check(float(amt_map["raw_amount_null_rate"]) > 0.5, "原始金额字段空值率 > 50%（存在大量缺失，须专项处理）")
+    check(int(float(amt_map["groups_amount_all_null"])) > 0, "存在金额全空的公司-年度组（不能未经验证当 0）")
 
     print("== 3. 无泄漏：特征命名只含 t-1 / t-2 后缀 ==")
     feat1 = [c for c in f1.columns if c not in ("firm_id", "year", "label")]
@@ -64,9 +74,9 @@ def main():
     nz = m.filter(pl.col("roa_t1").is_null() & pl.col("roa_prev").is_not_null()).shape[0]
     check(nz == 0, "不存在'上年有值但特征为空'的错位行")
 
-    # 3 年滚动抽查（firm 000004 / 2020：取 2017-2019 均值）
-    v = f1.filter((pl.col("firm_id") == "000004") & (pl.col("year") == 2020))["roa_t1_3yr"][0]
-    man = base.filter((pl.col("firm_id") == "000004") & (pl.col("year").is_in([2017, 2018, 2019])))["roa"].mean()
+    # 3 年滚动抽查（firm 000001 / 2020：取 2017-2019 均值）
+    v = f1.filter((pl.col("firm_id") == "000001") & (pl.col("year") == 2020))["roa_t1_3yr"][0]
+    man = base.filter((pl.col("firm_id") == "000001") & (pl.col("year").is_in([2017, 2018, 2019])))["roa"].mean()
     check(abs(v - man) < 1e-12, f"3 年滚动 = t-1..t-3 均值（{v:.6f} vs {man:.6f}）")
 
     print("== 5. 缩尾/标准化仅用训练年 ==")
@@ -88,9 +98,21 @@ def main():
 
     print("== 7. 预测文件可用 ==")
     pred = pl.read_parquet(OUT_PRED / "test_predictions.parquet")
-    check(pred.shape[0] == 4786, f"test_predictions 行数 4786（实际 {pred.shape[0]}）")
+    check(pred.shape[0] == 3381, f"test_predictions 行数 3381（实际 {pred.shape[0]}）")
     check(pred["prob_main"].min() >= 0 and pred["prob_main"].max() <= 1, "概率在 [0,1]")
     check(pred.select(["firm_id", "year"]).is_duplicated().sum() == 0, "预测 (firm_id, year) 唯一")
+
+    print("== 7b. 消融增量一致性 ==")
+    aw = pl.read_csv(ROOT / "outputs" / "tables" / "metrics_ablation_wide.csv")
+    for m in ["lr", "xgb", "lgbm"]:
+        for split in ["val", "test"]:
+            r = aw.filter((pl.col("model") == m) & (pl.col("split") == split))
+            gov_inc = round(float(r["fin_gov_pr_auc"][0] - r["fin_pr_auc"][0]), 5)
+            ma_inc = round(float(r["fin_gov_ma_pr_auc"][0] - r["fin_gov_pr_auc"][0]), 5)
+            check(abs(gov_inc - float(r["governance_increment"][0])) < 1e-9,
+                  f"{m}/{split} 治理增量 = fin_gov-fin")
+            check(abs(ma_inc - float(r["ma_increment"][0])) < 1e-9,
+                  f"{m}/{split} 并购增量 = fin_gov_ma-fin_gov")
 
     print("== 8. 年报公告日时点校验 ==")
     import pandas as _pd
@@ -105,6 +127,9 @@ def main():
     t1_map = dict(zip(t1a["metric"].astype(str), t1a["value"]))
     check(int(float(t1_map["n_dup_groups_rate_null_mixed"])) == 0,
           "第一大股东重复组无空/非空混合（0 组）")
+    # 公告日审计覆盖率：t-1 未匹配 182、标签年度未匹配 151，须分开记录
+    check(int(float(ad_map["lag1_missing"])) == 182, f"t-1 年报未匹配 182（实际 {ad_map['lag1_missing']}）")
+    check(int(float(ad_map["label_year_missing"])) == 151, f"标签年度年报未匹配 151（实际 {ad_map['label_year_missing']}）")
 
     print("\nRESULT:", "ALL PASS" if not FAIL else f"{len(FAIL)} FAILED")
     sys.exit(0 if not FAIL else 1)
