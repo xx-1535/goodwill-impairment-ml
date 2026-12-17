@@ -6,7 +6,8 @@
     校验 (证券代码, 统计截止日期) 唯一、公告日期无缺失/占位符，代码统一为 6 位字符串
   - 对每个样本 (firm_id, t)，匹配 t-1、t-2、t-3 会计年度年报的公告日期
   - 决策日 = t 年 12 月 31 日（年末做下一年度风险判断，此时 t-1 年报及更早报告应已披露）；
-    规则：公告日期必须严格早于决策日（保守排除同日）
+    规则：公告日期必须严格早于决策日（保守排除同日）；同时核查标签对应 t 年年报的公告日
+    是否晚于决策日（确保决策时减值信息尚未披露，否则即标签泄漏）
   - 匹配不到公告日期的样本标记为「未核实」，保留在样本中不删除（记录数量与占比）
 产出：
   - data/interim/panel_announce_dates.parquet（逐样本：三个滞后年的公告日、决策日、可用/时点标记）
@@ -79,6 +80,16 @@ def main():
         pl.col("timing_ok_lag1").alias("date_verified_lag1"),
         (pl.col("decision_date") - pl.col("ann_date_lag1")).dt.total_days().alias("days_before_decision_lag1"),
     ])
+    # 标签年度（t 年）年报的公告日：核查决策日时减值信息是否尚未披露
+    label_ann = ann.select([pl.col("firm_id"), pl.col("ry").alias("year"),
+                            pl.col("ann_date").alias("label_ann_date")])
+    out = out.join(label_ann, on=["firm_id", "year"], how="left")
+    out = out.with_columns([
+        pl.col("label_ann_date").is_not_null().alias("label_ann_available"),
+        (pl.col("label_ann_date").is_not_null() &
+         (pl.col("label_ann_date") <= pl.col("decision_date"))).alias("label_disclosed_at_decision"),
+        (pl.col("label_ann_date") - pl.col("decision_date")).dt.total_days().alias("label_days_after_decision"),
+    ])
     out.write_parquet(DATA_INTERIM / "panel_announce_dates.parquet")
 
     audit = []
@@ -112,6 +123,14 @@ def main():
     min_days = out.filter(pl.col("days_before_decision_lag1").is_not_null())["days_before_decision_lag1"].min()
     rec("lag1_days_before_decision_median", float(med_days), "t-1 年报公告日距决策日天数（中位数）")
     rec("lag1_days_before_decision_min", float(min_days), "t-1 年报公告日距决策日天数（最小值）")
+    lab_avail = int(out["label_ann_available"].sum())
+    lab_disc = int(out["label_disclosed_at_decision"].sum())
+    rec("label_year_available", lab_avail, "标签年度（t 年）年报公告日可匹配")
+    rec("label_year_missing", out.shape[0] - lab_avail, "标签年度年报公告日未匹配（标记未核实）")
+    rec("label_year_disclosed_on_or_before_decision", lab_disc, "决策日当天或之前已披露 t 年年报的样本数（须为 0，否则标签泄漏）")
+    lab_days = out.filter(pl.col("label_days_after_decision").is_not_null())["label_days_after_decision"]
+    rec("label_days_after_decision_min", float(lab_days.min()), "t 年年报公告日距决策日天数（最小值，>0 表示决策时尚未披露）")
+    rec("label_days_after_decision_median", float(lab_days.median()), "t 年年报公告日距决策日天数（中位数）")
     pl.DataFrame(audit).write_csv(OUT_TABLES / "announce_date_audit.csv")
 
     log("\n审计摘要:")

@@ -51,23 +51,25 @@
 
 > 结论：test 上三模型均单调小幅上升（+1.0~1.6 个百分点），但验证集不一致：+治理一步在 XGB（0.5219 vs 0.5241）、LGBM（0.5051 vs 0.5079）上略降，LR 的 +并购增量小于 +治理。稳妥写法：并购特征增量 val/test 同向为正，治理特征增量只在 test 为正、val 树模型略负，存在样本依赖性（宽表见 `outputs/tables/metrics_ablation_wide.csv`）。
 >
-> **公告日校验**：用 CSMAR 年报实际公告日按决策日（t 年 12 月 31 日）逐条校验，可匹配的 16,177 条（98.87%）中 t−1 年报公告日均早于决策日（晚于 0 条）；185 条（1.13%，51 家公司，主要因代码变更）未匹配、标为未核实并保留（`outputs/tables/announce_date_audit.csv`）。
+> **公告日校验**：用 CSMAR 年报实际公告日按决策日（t 年 12 月 31 日）逐条校验，可匹配的 16,177 条（98.87%）中 t−1 年报公告日均早于决策日（晚于 0 条）；标签年度（t 年）年报公告日可匹配 16,211 条中 **0 条在决策日当天或之前披露**（最早在决策日后 17 天、中位 112 天），即决策时减值信息尚未公布；185 条（t−1）/151 条（t 年）未匹配（代码变更），标为未核实并保留（`outputs/tables/announce_date_audit.csv`）。
 >
 > **敏感性（剔除 `vam_completion`）**：test PR-AUC 变化 LR +0.0005、XGB +0.0003、LGBM −0.0058，变化均 ≤0.007 → 模型不依赖这个缺失 91.7% 的变量（`metrics_sensitivity_vam.csv`）。
+>
+> **LGBM 学习率敏感性**（0.03 vs 0.05）：最佳迭代 26 vs 20；val PR-AUC 0.5237 vs 0.5292、test PR-AUC 0.5413 vs 0.5386 → 早停轮数少不是明显欠拟合，主设定 0.05 不变（`metrics_lgbm_lr_sensitivity.csv`）。
 
-## 文件导航（仓库共 147 个跟踪文件；`A-交付包/` 内 120 个，下表）
+## 文件导航（仓库共 150 个跟踪文件；`A-交付包/` 内 123 个，下表）
 
 | 位置 | 数量 | 内容 |
 |---|---|---|
-| `scripts/` | 12 | `00`–`09` 十个步骤脚本 + `_config.py` + `_io_utils.py` |
+| `scripts/` | 13 | `00`–`10` 十一个步骤脚本 + `_config.py` + `_io_utils.py` |
 | `docs/` | 5 | 任务书、数据审计、变量字典、方法说明、给 B/C 的交接说明 |
 | `data/interim/`、`data/processed/` | 9 | 清洗后面板、建模特征表、公告日校验表（parquet） |
-| `outputs/tables/` | 28 | 指标表、缺失表、特征清单、审计表（含公告日校验）、Bootstrap 置信区间、消融宽表、敏感性表、自检结果 |
+| `outputs/tables/` | 29 | 指标表、缺失表、特征清单、审计表（含公告日校验）、Bootstrap 置信区间、消融宽表、敏感性表、自检结果 |
 | `outputs/figures/` | 5 | 上面 5 张图 |
 | `outputs/models/` | 5 | XGB / LGBM / LR(balanced) / LR(不加权) 模型文件 + model_meta.json |
 | `outputs/predictions/` | 39 | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
 | `reports/` | 3 | 结果摘要（给 C）、model card、自检报告 |
-| `logs/` | 9 | 01–09 运行日志 |
+| `logs/` | 10 | 01–10 运行日志 |
 | `tests/` | 2 | 冒烟测试 + 独立自检 |
 | 根文件 | 3 | `CLAUDE.md`、`README.md`、`requirements.txt` |
 
@@ -86,7 +88,7 @@ A-交付包/
 │  ├─ data_dictionary.md     变量字典、公式、缺失假设
 │  ├─ evidence_map.md        方法 → 做法 → 实现脚本
 │  └─ handoff_to_BC.md       给 B（SHAP/文本接入）与 C（写作表格）的交接
-├─ scripts/                  00 环境检查 → 09 公告日校验，顺序可复跑
+├─ scripts/                  00 环境检查 → 10 学习率敏感性，顺序可复跑
 ├─ data/interim/             panel_base.parquet（全量年度面板）、panel_sample.parquet（样本框）
 ├─ data/processed/           features_t1/t2*.parquet（建模表：tree 缺失原生 / lr 填补标准化）
 ├─ outputs/tables/           全部结果表（csv，清单见下）
@@ -114,6 +116,7 @@ python -m venv .venv
 .venv/Scripts/python.exe scripts/07_export_for_shap.py  # 交接物
 .venv/Scripts/python.exe scripts/08_sensitivity_vam.py   # 敏感性：剔除 vam_completion 后重训
 .venv/Scripts/python.exe scripts/09_announce_date_check.py # 年报公告日时点校验
+.venv/Scripts/python.exe scripts/10_lgbm_lr_sensitivity.py   # LGBM 学习率敏感性（0.03 vs 0.05）
 .venv/Scripts/python.exe tests/test_checks.py           # 冒烟测试（应 ALL PASS）
 .venv/Scripts/python.exe tests/selfcheck_independent.py  # 独立自检（原始表重算，应 7/7 PASS）
 ```
@@ -125,10 +128,10 @@ python -m venv .venv
 - 标签：商誉减值准备（Category=2，typrep=1）本期增加>0 → 1。
 - 样本框：**年初商誉>0**（上年末商誉净额>0，gap==1）→ 16362 公司-年，正样本 5803（35.47%）。
 - 切分：train 2016–2020 / val 2021 / test 2022–2023（按年，不随机）。
-- 对齐：预测 t 年只用 t−1 及更早；3 年滚动 = t−1..t−3（先 shift 再 rolling，min_samples=3）。
+- 对齐：预测 t 年只用 t−1 及更早；3 年滚动 = t−1..t−3（年度序列先 rolling(3, min_samples=3) 再 shift(k)）。
 - 预处理：缩尾 1%/99% 与 z-score 只在训练年拟合；树模型缺失原生+指示列，LR 训练年中位数+指示列；40 个缺失指示列对全部特征统一生成。
 - 主模型：XGBoost（val PR-AUC 最高 0.5328）；test PR-AUC 0.5429，AUC 0.6997；LR test PR-AUC 0.5383，LGBM 0.5386。
-- 稳定性：按公司聚类的 Bootstrap（B=500）给出指标与模型差值的 95% CI（`metrics_bootstrap.csv`）。
+- 稳定性：按公司聚类的 Bootstrap（B=1000）给出指标与模型差值的 95% CI（`metrics_bootstrap.csv`）。
 
 ## 结果表索引（outputs/tables/）
 

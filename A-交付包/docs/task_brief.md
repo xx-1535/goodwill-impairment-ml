@@ -23,15 +23,15 @@
   | 并购事件 | `VAM_MergerEvent.xlsx`（EventID、Symbol、FirstDeclareDate） | 并购 `merge_count` |
 - **一行代表**：一家公司（6 位证券代码 `firm_id`）× 一个报告年度 `year`（12-31）。
 - **标签定义**：`FN_FN015` 中 Category=2（减值准备）且 typrep=1（合并报表）的「本期增加额」当年合计 > 0 → `label=1`，否则 0。
-- **数据时点**：t 年样本 = 报告年度为 t 的公司-年；特征只取 t−1 及更早的年度报告数据（年报披露滞后约 3–4 个月，t 年预测在 t+1 年初才发生，故 t−1 数据必然可得）。
+- **数据时点与预测时点**：t 年样本 = 报告年度为 t 的公司-年；特征只取 t−1 及更早的年度报告数据。**决策日定义为 t 年 12 月 31 日**：此时 t−1 年报（通常 t 年 3–4 月披露）已可获取，而标签对应的 t 年年报（t+1 年 2–4 月披露）尚未公布。已用年报实际公告日逐条校验（`scripts/09_announce_date_check.py`）：可匹配样本中 t−1 年报公告日全部早于决策日、t 年年报公告日全部晚于决策日；少量因代码变更无法匹配公告日的样本标为未核实（见研究局限）。
 - **已知数据事实**（来自队友面板 `数据/panel_clean.csv`，18956 行×67 列，3218 家，2015–2023，正样本 29.8%，逐年 14.4%→38.9%→34.9%）：仅作对照，**以原始表重跑为准**。
 - 队友审计结论 12 条见 `CLAUDE.md` 第 3 节与 `docs/data_audit.md`。
 
 ## 约束
 
-1. **样本框**：年初商誉 > 0（上年末商誉净额 > 0，合并报表、12-31、年报 A 类），修正"期末商誉>0"漏 663 正样本。
+1. **样本框**：年初商誉 > 0（上年末商誉净额 > 0，合并报表、12-31、年报 A 类），修正"期末商誉>0"漏掉年初有商誉的正样本（本样本框口径下 +151 正样本，16362 行 / 5803 正）。
 2. **年份切分**：train 2016–2020 / val 2021 / test 2022–2023；2015 不参与训练；不随机切分。
-3. **时点对齐**：预测 t 年，X 只用 t−1 及更早；滞后必须 `gap==1` 才有效；3 年滚动 = t−1..t−3（先 shift 再 rolling，`min_samples=3`）；增长率分母 > 0。
+3. **时点对齐**：预测 t 年，X 只用 t−1 及更早；滞后必须 `gap==1` 才有效；3 年滚动 = t−1..t−3（年度序列先 rolling(3, min_samples=3) 再 shift(k)）；增长率分母 > 0；决策日 = t 年 12 月 31 日。
 4. **预处理**：1%/99% 缩尾与 z-score 标准化**只在训练年拟合**；缺失：树模型原生+缺失指示，LR 训练集中位数+指示（40 个缺失指示列对全部特征统一生成）；未披露 ≠ 0。
 5. **模型**：LR（可解释基线）+ XGB + LGBM 都跑；`scale_pos_weight` 为主；SMOTE 仅作敏感性对照（面板/时序下有泄漏风险，仅作稳健性）；调参/选型只用 val；test 只用一次。
 6. **方法与实现对应**：各步骤采用的方法与做法登记在 `docs/evidence_map.md`，脚本头注释写清做法与规则。
@@ -55,8 +55,8 @@
 ## 输出
 
 - `A-交付包/data/interim/panel_base.parquet`：清洗后公司-年度面板（当年值 + 标签 + 来源标记）。
-- `A-交付包/data/processed/features_t1.parquet`、`features_t2.parquet`：建模用特征表（X 为 t−1 / t−2 对齐），含 `split` 列。
-- `A-交付包/outputs/tables/`：`sample_audit.csv`、`missing_report.csv`、`feature_list.csv`、`panel_by_year.csv`、`split_summary_t1/t2.csv`、`metrics_main.csv`、`metrics_decay.csv`、`metrics_ablation.csv`、`metrics_ablation_wide.csv`、`metrics_by_year.csv`、`metrics_bootstrap.csv`、`metrics_sensitivity_vam.csv`、`coef_lr.csv`、`coef_lr_unweighted.csv`、`feature_importance.csv`、`top1_dedup_audit.csv`、`announce_date_audit.csv`。
+- `A-交付包/data/processed/features_t1.parquet`、`features_t2.parquet`：建模用特征表（X 为 t−1 / t−2 对齐）；切分标记 `split` 与 40 个缺失指示列在 `features_t*_tree/lr.parquet` 中。
+- `A-交付包/outputs/tables/`：`sample_audit.csv`、`missing_report.csv`、`feature_list.csv`、`panel_by_year.csv`、`split_summary_t1/t2.csv`、`metrics_main.csv`、`metrics_decay.csv`、`metrics_ablation.csv`、`metrics_ablation_wide.csv`、`metrics_by_year.csv`、`metrics_bootstrap.csv`、`metrics_sensitivity_vam.csv`、`metrics_lgbm_lr_sensitivity.csv`、`coef_lr.csv`、`coef_lr_unweighted.csv`、`feature_importance.csv`、`top1_dedup_audit.csv`、`announce_date_audit.csv`；以及 `data/interim/panel_announce_dates.parquet`、`data/processed/features_t*_tree/lr.parquet`。
 - `A-交付包/outputs/figures/`：PR 曲线、ROC、十分位提升、时间衰减对比、分年度指标。
 - `A-交付包/outputs/models/`：LR / XGB / LGBM 模型文件 + 预处理对象 + `model_card.json`。
 - `A-交付包/outputs/predictions/test_predictions.parquet`：逐样本预测概率（供 B 做 SHAP、C 做表）。

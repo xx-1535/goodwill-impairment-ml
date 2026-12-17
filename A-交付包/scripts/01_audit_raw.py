@@ -134,15 +134,21 @@ def main():
         pl.col("_rate").n_unique().alias("n_uniq"),
         pl.col("_rate").min().alias("mn"),
         pl.col("_rate").max().alias("mx"),
+        pl.col("_rate").null_count().alias("n_null"),
         pl.len().alias("n_rows")]))
     dup_multi = dup_chk.filter(pl.col("n_rows") > 1)
     n_dup_groups = dup_multi.shape[0]
     n_conflict = dup_multi.filter(pl.col("n_uniq") > 1).shape[0]
     max_diff = float((dup_multi["mx"] - dup_multi["mn"]).max()) if n_dup_groups > 0 else 0.0
-    log(f"重复组: {n_dup_groups} 个；组内 LargestHolderRate 不一致组数: {n_conflict}；最大差: {max_diff}")
+    n_null_mixed = dup_multi.filter((pl.col("n_null") > 0) & (pl.col("n_null") < pl.col("n_rows"))).shape[0]
+    n_all_null = dup_multi.filter(pl.col("n_null") == pl.col("n_rows")).shape[0]
+    log(f"重复组: {n_dup_groups} 个；组内 LargestHolderRate 不一致组数: {n_conflict}；最大差: {max_diff}；"
+        f"空值/非空混合组数: {n_null_mixed}；全空组数: {n_all_null}")
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups", n_dup_groups)
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_conflict", n_conflict)
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_max_diff", max_diff)
+    rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_null_mixed", n_null_mixed)
+    rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_all_null", n_all_null)
     # 标记列（ST / IsNewOrSuspend / ISBSE）在重复组内的变化情况
     flag_chk = (d.group_by(["Symbol", "Enddate"]).agg([
         pl.col("ST").n_unique().alias("nst"),
@@ -164,6 +170,8 @@ def main():
         {"metric": "n_dup_groups_rate_equal", "value": n_dup_groups - n_conflict, "note": "组内 LargestHolderRate 完全一致的组数"},
         {"metric": "n_dup_groups_rate_conflict", "value": n_conflict, "note": "组内 LargestHolderRate 不一致的组数"},
         {"metric": "rate_max_diff_in_dup_group", "value": max_diff, "note": "重复组内持股比例极差的最大值"},
+        {"metric": "n_dup_groups_rate_null_mixed", "value": n_null_mixed, "note": "重复组内持股比例空值/非空值混合的组数（须为 0）"},
+        {"metric": "n_dup_groups_rate_all_null", "value": n_all_null, "note": "重复组内持股比例全为空的组数"},
         {"metric": "n_dup_groups_ST_varies", "value": n_st_var, "note": "重复组内 ST 标记存在变化的组数"},
         {"metric": "n_dup_groups_IsNewOrSuspend_varies", "value": n_new_var, "note": "重复组内 IsNewOrSuspend 标记存在变化的组数"},
         {"metric": "n_dup_groups_ISBSE_varies", "value": n_isbse_var, "note": "重复组内 ISBSE 标记存在变化的组数"},

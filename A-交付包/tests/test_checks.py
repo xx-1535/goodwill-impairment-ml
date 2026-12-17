@@ -99,6 +99,12 @@ def main():
     check(int(float(ad_map["lag1_late_vs_decision"])) == 0, "t-1 年报公告日均早于决策日（晚于决策日 0 条）")
     pad = pl.read_parquet(DATA_INTERIM / "panel_announce_dates.parquet")
     check(pad.shape[0] == smp.shape[0], f"panel_announce_dates 行数与样本一致（{pad.shape[0]}）")
+    check(int(float(ad_map["label_year_disclosed_on_or_before_decision"])) == 0,
+          "标签年度 t 年年报公告日均晚于决策日（0 条提前披露）")
+    t1a = _pd.read_csv(ROOT / "outputs" / "tables" / "top1_dedup_audit.csv")
+    t1_map = dict(zip(t1a["metric"].astype(str), t1a["value"]))
+    check(int(float(t1_map["n_dup_groups_rate_null_mixed"])) == 0,
+          "第一大股东重复组无空/非空混合（0 组）")
 
     print("\nRESULT:", "ALL PASS" if not FAIL else f"{len(FAIL)} FAILED")
     sys.exit(0 if not FAIL else 1)

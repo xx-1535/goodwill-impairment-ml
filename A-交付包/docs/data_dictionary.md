@@ -42,7 +42,7 @@
 
 - 对每个年度变量 v 构造两列：
   - `v_t1` = v 在 t−1 年的值（t−2 表为 `v_t2` = v 在 t−2 年的值）；仅当 t−k 与 t 之间年份全部存在（gap 连续）时非空，否则缺失。
-  - `v_t1_3yr` = v 在 t−1..t−3 的 3 年滚动均值（`shift(1)` 后 `rolling_mean(3, min_samples=3)`；t−2 表为 t−2..t−4）。三年缺任一年 → 缺失，不填零（修队友第 6 条）。
+  - `v_t1_3yr` = v 在 t−1..t−3 的 3 年滚动均值（年度序列先 `rolling_mean(3, min_samples=3)` 再 `shift(k)`；t−2 表为 t−2..t−4）。三年缺任一年 → 缺失，不填零（修队友第 6 条）。
 - 共 20 个年度变量 × 2 = 40 个特征（t-1 表），另对全部 40 个特征统一生成缺失指示列 `*_isna`（t-1 表 40 个、t-2 表 40 个），不受任何一段样本缺失情况影响。
 - 金额类：`ln_goodwill = log1p(goodwill)`（仅>0）、`ln_total_assets`、`ln_revenue`（仅>0）、`ln_ocf`（仅>0）；净利润 `slog_net_profit = sign(x)*log1p(|x|)`（修队友第 8 条）。
 
@@ -60,9 +60,9 @@
 
 ## 四点五、年报公告日校验（`panel_announce_dates.parquet`）
 
-- `panel_announce_dates.parquet` 行数 = 样本 16,362，字段：`firm_id, year, label, ann_date_lag1/2/3, decision_date(=t-12-31), ann_available_lag1/2/3, timing_ok_lag1/2/3, date_verified_lag1, days_before_decision_lag1`。
-- 规则：`timing_ok_lag{k} = 公告日非空 且 公告日 < 决策日`（保守排除同日）。
-- 审计：t−1 可匹配 98.87%、晚于决策日 0 条；185 条未匹配（代码变更所致）标为未核实、保留样本。
+- `panel_announce_dates.parquet` 行数 = 样本 16,362，字段：`firm_id, year, label, ann_date_lag1/2/3, decision_date(=t-12-31), ann_available_lag1/2/3, timing_ok_lag1/2/3, date_verified_lag1, days_before_decision_lag1, label_ann_date, label_ann_available, label_disclosed_at_decision, label_days_after_decision`。
+- 规则：`timing_ok_lag{k} = 公告日非空 且 公告日 < 决策日`（保守排除同日）；`label_disclosed_at_decision = 标签年度年报公告日 ≤ 决策日`（必须为 0，否则标签泄漏）。
+- 审计：t−1 可匹配 98.87%、晚于决策日 0 条；标签年度 t 年报可匹配 16,211 条中 0 条在决策日当天或之前披露（最早 +17 天、中位 +112 天）；185 条（t−1）/151 条（t 年）未匹配（代码变更所致）标为未核实、保留样本。
 
 ## 5. 假设与局限（写进报告）
 
@@ -73,6 +73,7 @@
 - **A5** 样本框「年初商誉>0」以合并报表商誉净额为准；商誉净额缺失（4.5%）的年份不进入样本框。
 - **A6** 治理表覆盖不全（board_size/indep_ratio 样本内 14.2% 缺失、top1_hold 8.0% 缺失），保留缺失 + 指示列，不插补。
 - **A7** 标签正样本率约 35%（高），因样本限定在「有商誉」公司且口径为「减值准备本期增加>0」；报告需说明该标签含义与文献中「是否计提」口径的差异。
+- **A8** 预测时点定义为 t 年 12 月 31 日：此时 t−1 及更早年报已披露（可匹配样本 0 条晚于决策日），t 年年报尚未披露（可匹配样本 0 条在决策日当天或之前披露）；因代码变更未匹配公告日的样本标为未核实，报告需列为局限。
 
 ## 6. 样本框口径差异说明（Step 1 发现）
 

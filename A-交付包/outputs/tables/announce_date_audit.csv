@@ -24,3 +24,8 @@ lag1_missing_share,0.0113,t-1 公告日未匹配占比
 lag1_verified_share,0.9887,t-1 公告日已匹配且早于决策日的占比
 lag1_days_before_decision_median,255,t-1 年报公告日距决策日天数（中位数）
 lag1_days_before_decision_min,122,t-1 年报公告日距决策日天数（最小值）
+label_year_available,16211,标签年度（t 年）年报公告日可匹配
+label_year_missing,151,标签年度年报公告日未匹配（标记未核实）
+label_year_disclosed_on_or_before_decision,0,决策日当天或之前已披露 t 年年报的样本数（须为 0，否则标签泄漏）
+label_days_after_decision_min,17,t 年年报公告日距决策日天数（最小值，>0 表示决策时尚未披露）
+label_days_after_decision_median,112,t 年年报公告日距决策日天数（中位数）

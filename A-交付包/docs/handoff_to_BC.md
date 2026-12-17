@@ -31,6 +31,7 @@
 | 时间衰减 | `outputs/tables/metrics_decay.csv` |
 | 分年度 | `outputs/tables/metrics_by_year.csv` |
 | 稳定性（Bootstrap 95% CI，B=1000） | `outputs/tables/metrics_bootstrap.csv` |
+| LGBM 学习率敏感性 | `outputs/tables/metrics_lgbm_lr_sensitivity.csv` |
 | 消融（val/test 宽表） | `outputs/tables/metrics_ablation_wide.csv` |
 | 敏感性（剔除 vam_completion） | `outputs/tables/metrics_sensitivity_vam.csv` |
 | 不加权 LR 系数（经济解释） | `outputs/tables/coef_lr_unweighted.csv` |
@@ -41,4 +42,4 @@
 | 文字可直接抄 | `reports/A_结果摘要.md` |
 | 审计与口径 | `docs/data_audit.md`、`docs/data_dictionary.md` |
 
-**写作必带的三句话**：① 样本框=年初商誉>0，16362 公司-年/5803 正样本；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比）。
+**写作必带的三句话**：① 样本框=年初商誉>0，16362 公司-年/5803 正样本；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比），决策日为 t 年 12 月 31 日，已按年报实际公告日校验：t−1 年报告均已披露、t 年年报尚未披露（少量代码变更未匹配标为未核实）。

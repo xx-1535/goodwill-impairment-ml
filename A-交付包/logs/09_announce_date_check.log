@@ -2,7 +2,7 @@
 09 年报公告日时点校验
 ======================================================================
 原始表: 164697 行 × 5 列: ['Stkcd', 'Stknme', 'Reptyp', 'Accper', 'Annodt']
-报告类型分布 (1=一季/2=中报/3=三季/4=年报): {'3': 41379, '1': 39962, '4': 42581, '2': 40775}
+报告类型分布 (1=一季/2=中报/3=三季/4=年报): {'3': 41379, '2': 40775, '4': 42581, '1': 39962}
 年报行数 42581；键重复 0；公告日期缺失 0；含 -00 占位 0
 年报覆盖: 5633 家公司, 会计年度 2013–2023
 
@@ -32,6 +32,11 @@
   lag1_verified_share: 0.9887  t-1 公告日已匹配且早于决策日的占比
   lag1_days_before_decision_median: 255.0  t-1 年报公告日距决策日天数（中位数）
   lag1_days_before_decision_min: 122.0  t-1 年报公告日距决策日天数（最小值）
+  label_year_available: 16211  标签年度（t 年）年报公告日可匹配
+  label_year_missing: 151  标签年度年报公告日未匹配（标记未核实）
+  label_year_disclosed_on_or_before_decision: 0  决策日当天或之前已披露 t 年年报的样本数（须为 0，否则标签泄漏）
+  label_days_after_decision_min: 17.0  t 年年报公告日距决策日天数（最小值，>0 表示决策时尚未披露）
+  label_days_after_decision_median: 112.0  t 年年报公告日距决策日天数（中位数）
 
 逐样本表 → C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\interim\panel_announce_dates.parquet
 审计表 → C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\outputs\tables\announce_date_audit.csv
