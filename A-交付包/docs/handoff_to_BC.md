@@ -1,0 +1,39 @@
+# 交接说明（给 B / C）
+
+## 给 B：SHAP 与文本特征接入
+
+**可直接用的文件**
+| 用途 | 文件 | 说明 |
+|---|---|---|
+| 主模型（XGBoost） | `outputs/models/xgb_full_t1.json` | 用 `xgboost.XGBClassifier().load_model(path)` 加载 |
+| 稳健性对照（LightGBM） | `outputs/models/lgbm_full_t1.txt` | 因路径含中文用 `model_to_string()` 写出；读取：`lgb.Booster(model_str=open(path,encoding='utf-8').read())` |
+| 基线（LR） | `outputs/models/lr_full_t1.joblib` | `joblib.load`；输入必须是 `features_t1_lr.parquet` 的标准化列（列顺序见模型特征） |
+| SHAP 输入矩阵 | `outputs/predictions/shap_input_t1_tree.parquet` | test 行（4786）× (firm_id, year, label, split + 40 特征 + 30 缺失指示)；含 NaN，XGB/LGBM 原生支持 |
+| 背景样本 | `outputs/predictions/shap_background_t1_tree.parquet` | train 随机 200 行的特征矩阵（不含 id） |
+| 逐样本预测 | `outputs/predictions/test_predictions.parquet` | `firm_id, year, label, prob_lr, prob_xgb, prob_lgbm, prob_main` |
+| 特征分组 | `outputs/tables/feature_list.csv` | `feature, group(financial/governance/ma), source_var, kind(lag1/roll3), available`；做"治理组/文本组边际贡献"时按 group 汇总 SHAP 值 |
+| 重要性（备用对比） | `outputs/tables/feature_importance.csv` | xgb 与 lgbm 的 gain/weight 重要性并排 |
+
+**注意**
+- 模型在 `features_t1_tree.parquet` 的列顺序上训练；喂给 SHAP 时列名与顺序须与 `shap_input_t1_tree.parquet` 一致（去掉 `firm_id/year/label/split` 后的 70 列）。
+- 文本特征接入方式：B 产出 `(firm_id, year)` 唯一的文本特征表（如 `goodwill_text_risk`、`neg_tone`、`uncertainty`），与 `features_t1.parquet` 按 `(firm_id, year)` left join（`validate="m:1"`）后，用 `03`/`04` 同一套训练年缩尾/标准化规则重跑 `04`→`05`→`06` 即可得到"含文本"模型；文本特征同样必须只用 t−1 及更早披露的年报。
+- SHAP 重点看：`gw_na_t1_3yr`、`gw_ta_t1_3yr`、`ln_goodwill_t1(_3yr)`、`audit_t1_isna`、`top1_hold_t1_3yr_isna`、`rev_growth_t1_isna` 等（见 `reports/A_结果摘要.md` §6）。
+
+## 给 C：写作可直接引用的表
+
+| 报告表/图 | 文件 |
+|---|---|
+| 样本与切分 | `outputs/tables/split_summary_t1.csv`、`panel_by_year.csv`、`panel_build_audit.csv` |
+| 描述/缺失 | `outputs/tables/missing_report.csv`、`feature_missing_t1.csv` |
+| 特征清单 | `outputs/tables/feature_list.csv` |
+| 主结果 | `outputs/tables/metrics_main.csv` |
+| 消融（财务/治理/并购） | `outputs/tables/metrics_ablation.csv` |
+| 时间衰减 | `outputs/tables/metrics_decay.csv` |
+| 分年度 | `outputs/tables/metrics_by_year.csv` |
+| LR 系数 | `outputs/tables/coef_lr.csv` |
+| 特征重要性 | `outputs/tables/feature_importance_xgb.csv`、`feature_importance_lgbm.csv` |
+| 图 | `outputs/figures/pr_curve_test.png`、`roc_curve_test.png`、`decile_lift.png`、`decay_t1_vs_t2.png`、`metrics_by_year.png` |
+| 文字可直接抄 | `reports/A_结果摘要.md` |
+| 审计与口径 | `docs/data_audit.md`、`docs/data_dictionary.md` |
+
+**写作必带的三句话**：① 样本框=年初商誉>0，16362 公司-年/5803 正样本；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比）。

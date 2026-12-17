@@ -1,0 +1,7 @@
+======================================================================
+07 导出交接物
+======================================================================
+主模型: {'main_model': 'xgb', 'val_pr_auc': 0.52678, 'test_pr_auc': 0.5404, 'rule': 'val PR-AUC 最高者为主模型，另一树模型作稳健性对照；LR 为可解释基线'}
+test_predictions: 4786 行 × 7 列 → C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\outputs\predictions\test_predictions.parquet
+shap_input: 4786 行 × 74 列; background: 200 行
+feature_importance.csv 已合并（xgb/lgbm）
