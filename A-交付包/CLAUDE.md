@@ -1,0 +1,105 @@
+# CLAUDE.md — 小组论文 A 线（数据工程 + 建模）项目规则
+
+> 本文件是本仓库的"项目规则说明书"，每次开工前先读。
+> 项目：商誉减值风险预测（中山大学岭南学院《经济金融机器学习》期末小组项目，占 50%）
+> 角色：成员 A（数据工程 + 建模，技术主干）。仓库根：`小组论文/`；A 的交付包：`小组论文/A-交付包/`。
+
+---
+
+## 0. 一句话任务
+
+基于原始 10 张 CSMAR 表，按时间严格对齐的规则构造"公司-年度"面板与特征，训练逻辑回归 + XGBoost + LightGBM 预测"当年是否发生商誉减值"，报告 AUC / PR-AUC / Recall@TopDecile，并检验治理/并购特征的增量贡献与 t−1 vs t−2 时间衰减。
+
+## 1. 目录与仓库约定
+
+```
+小组论文/
+├─ 数据/                      # 队友原始交付，只读不动（clean_panel.py、panel_clean.csv、raw data/）
+└─ A-交付包/
+   ├─ CLAUDE.md               # 本文件
+   ├─ README.md               # 总说明：怎么跑、结果在哪
+   ├─ requirements.txt        # 依赖版本锁
+   ├─ docs/                   # task_brief / data_audit / evidence_map / data_dictionary / handoff_to_BC
+   ├─ scripts/                # 00–07 编号脚本，按顺序可复跑
+   ├─ data/{raw,interim,processed}/  # raw 不入库；interim/processed 放中间与建模表
+   ├─ outputs/{tables,figures,models,predictions}/
+   ├─ reports/                # A_结果摘要.md、model_card.md
+   ├─ tests/                  # 冒烟检查（键唯一/行数守恒/无泄漏断言）
+   └─ logs/                   # 每步运行日志
+```
+
+- **队友的 `数据/clean_panel.py` 与 `数据/panel_clean.csv` 原样保留，不修改、不删除**；需要对照时只读引用。改动/删除任何他人文件前必须先问用户。
+- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读；大表在 `.gitignore` 中排除，不入库。
+- Git：仓库根在 `小组论文/`，每完成一步 `git commit`（消息写清 step 内容）；最终 `git push` 到 https://github.com/xx-1535/goodwill-impairment-ml 。
+
+## 2. 数据口径与已确认决策（硬性）
+
+| 主题 | 决定 |
+|---|---|
+| 标签 | 商誉减值准备（Category=2）当年「本期增加额」> 0 → 1，否则 0 |
+| 样本框 | **年初商誉 > 0**（上年末商誉净额 > 0），不是期末商誉 > 0；漏掉 663 个正样本（6315→5652）已修正 |
+| 年份切分 | train 2016–2020 / val 2021 / test 2022–2023；**2015 不进训练**（只作为 t−1 历史来源）；不随机切分 |
+| 特征对齐 | 预测 t 年，X 只用 t−1 及更早（含滞后、滚动、所有派生）；任何特征不得含 t 年信息 |
+| 滚动窗口 | 3 年滚动 = t−1..t−3：先 `shift(1)` 再 `rolling_mean(3)`，`min_samples=3`（缺期保留缺失，不填零） |
+| 滞后 | `shift(n).over("firm_id")` 前必须校验**年份相邻（gap==1）**，跨度大于 1 年或缺失年份 → 置空；增长率分母必须 > 0 |
+| 缩尾/标准化 | 1%/99% 缩尾、z-score 标准化**只在训练年（2016–2020）拟合**，再应用到 val/test |
+| 缺失处理 | 树模型：原生缺失 + 缺失指示列；LR：训练集中位数填补 + 缺失指示列；"未披露 ≠ 0" |
+| VAM | 拆「是否有对赌」二元（`has_vam`）+ 完成率（仅对赌样本有值）+ 保留 `vam_count` |
+| 文本特征 | B 负责，本包预留接口：`(Stkcd, year)` 唯一键，在 `03_make_features.py` 后按需 merge 文本列 |
+| 模型 | LR（可解释基线）→ XGB + LGBM 都跑，val 上择优为主模型、另一作稳健性；`scale_pos_weight` 为主，SMOTE 仅作敏感性对照 |
+| 评估 | AUC、**PR-AUC（主）**、Recall@TopDecile；t−1 vs t−2 时间衰减；财务 vs +治理 vs +并购 消融 |
+| 环境 | `A-交付包/.venv`（独立），依赖 polars scikit-learn xgboost lightgbm imbalanced-learn shap matplotlib pyarrow |
+
+## 3. 队友清洗 12 条审计结论（Step 1/3 逐条核对并修）
+
+1. 独董 `StatisticalCaliber` 混用（1=年末在职、2=含离职退休，39% 公司-年不同）→ 只留 `== "1"`
+2. 第一大股东表 8 行重复（ST/IsNewOrSuspend/ISBSE 立方体）→ 按 (Symbol, Enddate) 去重（246176→31577）
+3. 商誉表未筛 typrep（1=合并、2=母公司，混 14 行）→ 只留 `typrep == 1`
+4. 样本框用期末商誉>0 漏 663 正样本 → 改年初商誉>0
+5. `shift` 未检查年份相邻（132 个公司-年 gap>1）、`rev_growth` 分母未检 >0 → 按规则：gap==1 且分母>0
+6. 3 年滚动含当期 t 且 `min_samples=1` → `shift(1)` 后 rolling(t−1..t−3)，`min_samples=3`
+7. 缩尾分位在全样本（含测试年）上算 → 只在训练年拟合
+8. `ln_net_profit` 对负净利润 log1p 得 2820 行 NaN → 用 `sign(x)*log1p(|x|)`（字段名 `slog_net_profit`）
+9. audit 199 行缺失；治理缺失 10–14% 是源表覆盖低 → 缺失保留 + 缺失指示，不猜值
+10. VAM 原表无承诺年度，按交割日归年并 sum 多年多标的（6769 行→4790 键，1410 行 ActPerform 缺失，28 个公司-年有对赌但完成率空）→ 保留 `has_vam` 区分"无对赌"与"有对赌但缺完成率"
+11. 并购表按首次公告日归年，仅 3361 行，口径需确认 → 在 audit 中说明口径并在 data_dictionary 标注
+12. `label`/`vam_count`/`merge_count` 缺失填 0 需写明假设 → 写入 data_dictionary 的假设区
+
+## 4. 方法说明规范
+
+- 脚本头与文档只写做法、规则与理由，行文自洽，不引用外部位置。
+- 方法 → 做法 → 脚本的对应关系见 `docs/evidence_map.md`。
+- 外部方法（XGBoost、LightGBM、SMOTE、SHAP 等）如需注明参考，写论文或官方文档。
+- 每步汇报附：① 本步做法与关键规则 ② 产出文件 ③ commit。
+
+## 5. 命名与代码约定
+
+- 股票代码 `firm_id` 一律 String 6 位（`zfill(6)`，防前导零丢失）；年份 `year` Int32；面板联合键 `(firm_id, year)` 唯一。
+- 数值列 Float64；计数列 Int32；标签 Int8。列名统一小写蛇形。
+- 所有脚本从 `A-交付包/` 运行：`python scripts/01_audit_raw.py`；路径统一由 `scripts/_config.py` 给出，禁止脚本内写死绝对路径。
+- 随机种子固定 `SEED=42`；模型保存到 `outputs/models/`，预测保存到 `outputs/predictions/`。
+- 中间表用 parquet；对外交付结果表（给 C）同时给 csv。
+- 每个脚本执行结束写日志到 `logs/`，并把关键计数打印出来（行数、键数、正样本率）。
+
+## 6. 禁止事项
+
+- 禁止随机切分 train/val/test；禁止在全样本上拟合缩尾/标准化/缺失中位数；禁止任何特征使用 t 年及以后信息（含滚动窗口、年度均值）。
+- 禁止把"未披露"当 0；禁止对缺失值随意删行而不记录样本损失；禁止用测试集调参/选模型。
+- 禁止修改 `数据/` 下队友文件；禁止把 `数据/raw data/` 大表、`.venv/`、`__pycache__/` 提交进 Git。
+- 禁止"跑完没有记录"：每个数字必须能在 `outputs/tables/` 找到对应文件与运行日志。
+
+## 7. 执行顺序
+
+00 环境检查 → 01 原始表审计 → 02 面板构建（修 12 条）→ 03 特征工程（时点对齐）→ 04 切分与预处理 → 05 建模 → 06 评估 → 07 导出给 B/C。
+
+每步完成即 commit 并汇报，等用户确认后再进入下一步（用户已授权开动，按 10 步推进）。
+
+## 8. 汇报模板（每步）
+
+```
+Step X 名称
+- 做法与关键规则：...
+- 产出文件：...
+- 关键数字：...（行数/键/正样本率/指标）
+- commit: <hash> <message>
+```
