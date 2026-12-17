@@ -1,0 +1,14 @@
+metric,value,note
+n_rows_raw,246176.0,原始行数（246176）
+n_unique_keys,31577.0,"(Symbol, Enddate) 唯一键数"
+n_removed_rows,214599.0,去重删除行数
+n_dup_groups,31577.0,"含重复的 (Symbol, Enddate) 组数"
+n_dup_groups_rate_equal,31577.0,组内 LargestHolderRate 完全一致的组数
+n_dup_groups_rate_conflict,0.0,组内 LargestHolderRate 不一致的组数
+rate_max_diff_in_dup_group,0.0,重复组内持股比例极差的最大值
+n_dup_groups_ST_varies,30728.0,重复组内 ST 标记存在变化的组数
+n_dup_groups_IsNewOrSuspend_varies,31061.0,重复组内 IsNewOrSuspend 标记存在变化的组数
+n_dup_groups_ISBSE_varies,31304.0,重复组内 ISBSE 标记存在变化的组数
+n_rows_after_dedup,31577.0,去重后行数
+n_missing_rate_after_dedup,0.0,去重后 LargestHolderRate 缺失
+n_empty_string_rate_after_dedup,122.0,去重后 LargestHolderRate 空字符串

@@ -3,15 +3,17 @@
 ======================================================================
 
 主结果（metrics_main）:
-    model  k variant split    n  pos  pos_rate     auc  pr_auc  recall_top10  precision_top10  lift_top10
-      lr  1    full   val 2208  739    0.3347 0.69470 0.50539       0.16779          0.56109       1.676
-      lr  1    full  test 4786 1787    0.3734 0.68946 0.53827       0.15893          0.59290       1.588
-     xgb  1    full   val 2208  739    0.3347 0.70917 0.53283       0.18539          0.61991       1.852
-     xgb  1    full  test 4786 1787    0.3734 0.69965 0.54294       0.16508          0.61587       1.649
-    lgbm  1    full   val 2208  739    0.3347 0.71013 0.52921       0.18133          0.60633       1.812
-    lgbm  1    full  test 4786 1787    0.3734 0.69094 0.53863       0.15725          0.58664       1.571
-lr_smote  1    full   val 2208  739    0.3347 0.69290 0.50077       0.17185          0.57466       1.717
-lr_smote  1    full  test 4786 1787    0.3734 0.68814 0.53534       0.15949          0.59499       1.594
+         model  k variant split    n  pos  pos_rate     auc  pr_auc  recall_top10  precision_top10  lift_top10
+           lr  1    full   val 2208  739    0.3347 0.69470 0.50539       0.16779          0.56109       1.676
+           lr  1    full  test 4786 1787    0.3734 0.68946 0.53827       0.15893          0.59290       1.588
+lr_unweighted  1    full   val 2208  739    0.3347 0.69440 0.50518       0.16915          0.56561       1.690
+lr_unweighted  1    full  test 4786 1787    0.3734 0.68880 0.53783       0.15893          0.59290       1.588
+          xgb  1    full   val 2208  739    0.3347 0.70917 0.53283       0.18539          0.61991       1.852
+          xgb  1    full  test 4786 1787    0.3734 0.69965 0.54294       0.16508          0.61587       1.649
+         lgbm  1    full   val 2208  739    0.3347 0.71013 0.52921       0.18133          0.60633       1.812
+         lgbm  1    full  test 4786 1787    0.3734 0.69094 0.53863       0.15725          0.58664       1.571
+     lr_smote  1    full   val 2208  739    0.3347 0.69290 0.50077       0.17185          0.57466       1.717
+     lr_smote  1    full  test 4786 1787    0.3734 0.68814 0.53534       0.15949          0.59499       1.594
 
 时间衰减（metrics_decay）:
  model  k split    n  pos  pos_rate     auc  pr_auc  recall_top10  precision_top10  lift_top10
@@ -49,6 +51,18 @@ lr_smote  1    full  test 4786 1787    0.3734 0.68814 0.53534       0.15949     
  lgbm fin_gov_ma   val 2208  739    0.3347 0.71013 0.52921       0.18133          0.60633       1.812
  lgbm fin_gov_ma  test 4786 1787    0.3734 0.69094 0.53863       0.15725          0.58664       1.571
 
+消融宽表（val vs test 并排；metrics_ablation_wide）:
+ model    variant  val_pr_auc  test_pr_auc  val_auc  test_auc  val_delta_vs_fin  test_delta_vs_fin
+ lgbm        fin     0.50786      0.52661  0.69749   0.68482           0.00000            0.00000
+ lgbm    fin_gov     0.50509      0.52978  0.70379   0.68641          -0.00277            0.00317
+ lgbm fin_gov_ma     0.52921      0.53863  0.71013   0.69094           0.02135            0.01202
+   lr        fin     0.50282      0.52823  0.69263   0.68521           0.00000            0.00000
+   lr    fin_gov     0.50680      0.53374  0.69309   0.68702           0.00398            0.00551
+   lr fin_gov_ma     0.50539      0.53827  0.69470   0.68946           0.00257            0.01004
+  xgb        fin     0.52406      0.52706  0.70244   0.68873           0.00000            0.00000
+  xgb    fin_gov     0.52194      0.53742  0.70448   0.69324          -0.00212            0.01036
+  xgb fin_gov_ma     0.53283      0.54294  0.70917   0.69965           0.00877            0.01588
+
 分年度（test 2022/2023）:
  model  year    n  pos  pos_rate     auc  pr_auc  recall_top10  precision_top10  lift_top10
    lr  2022 2342  866    0.3698 0.69031 0.53981       0.16397          0.60684       1.641
@@ -58,16 +72,18 @@ lr_smote  1    full  test 4786 1787    0.3734 0.68814 0.53534       0.15949     
  lgbm  2022 2342  866    0.3698 0.69526 0.53431       0.16051          0.59402       1.606
  lgbm  2023 2444  921    0.3768 0.68679 0.54368       0.15418          0.58197       1.544
 
-聚类 Bootstrap（按公司重抽样，B=500，95% CI；metrics_bootstrap）:
- comparison      metric   point   ci_low  ci_high  n_firms  n_boot
-        lr      pr_auc 0.53827  0.50734  0.56531     2557     500
-        lr         auc 0.68946  0.67334  0.70745     2557     500
-       xgb      pr_auc 0.54294  0.51364  0.56894     2557     500
-       xgb         auc 0.69965  0.68209  0.71674     2557     500
-      lgbm      pr_auc 0.53863  0.50995  0.56605     2557     500
-      lgbm         auc 0.69094  0.67332  0.70746     2557     500
-    xgb-lr pr_auc_diff 0.00466 -0.00922  0.01943     2557     500
-    xgb-lr    auc_diff 0.01019  0.00171  0.01796     2557     500
+聚类 Bootstrap（按公司重抽样，B=1000，95% CI；metrics_bootstrap）:
+    comparison      metric   point   ci_low  ci_high  n_firms  n_boot
+           lr      pr_auc 0.53827  0.50794  0.56747     2557    1000
+           lr         auc 0.68946  0.67251  0.70796     2557    1000
+lr_unweighted      pr_auc 0.53783  0.50742  0.56753     2557    1000
+lr_unweighted         auc 0.68880  0.67196  0.70720     2557    1000
+          xgb      pr_auc 0.54294  0.51302  0.57104     2557    1000
+          xgb         auc 0.69965  0.68196  0.71619     2557    1000
+         lgbm      pr_auc 0.53863  0.50847  0.56657     2557    1000
+         lgbm         auc 0.69094  0.67369  0.70781     2557    1000
+       xgb-lr pr_auc_diff 0.00466 -0.01005  0.01983     2557    1000
+       xgb-lr    auc_diff 0.01019  0.00163  0.01811     2557    1000
 
 图已保存: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\outputs\figures
 

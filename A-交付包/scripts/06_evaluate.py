@@ -4,11 +4,12 @@
 做法：
   - 主指标：AUC、PR-AUC（主，类不平衡下更敏感）、Recall@Top10%、Precision@Top10%、Lift
   - 对比：t-1 vs t-2 时间衰减；财务/治理/并购特征消融；按年份分年度稳定性
-  - 稳定性：按公司（firm_id）聚类的成对 Bootstrap（B=500）给出 PR-AUC / AUC 及 XGB−LR 差值的 95% CI
+  - 稳定性：按公司（firm_id）聚类的成对 Bootstrap（B=1000）给出 PR-AUC / AUC 及 XGB−LR 差值的 95% CI
+  - 消融另输出宽表（val/test 并排 + 相对 fin 增量），用于检查结论是否跨样本一致
   - 测试集只评价一次，主模型按 val PR-AUC 最高选出；输出指标表与图表
 产出：
-  - outputs/tables/metrics_main.csv, metrics_decay.csv, metrics_ablation.csv, metrics_by_year.csv,
-    metrics_bootstrap.csv
+  - outputs/tables/metrics_main.csv, metrics_decay.csv, metrics_ablation.csv,
+    metrics_ablation_wide.csv, metrics_by_year.csv, metrics_bootstrap.csv
   - outputs/figures/pr_curve_test.png, roc_curve_test.png, decile_lift.png,
     decay_t1_vs_t2.png, metrics_by_year.png
   - logs/06_evaluate.log
@@ -91,12 +92,12 @@ def curve_plots():
     fig.tight_layout(); fig.savefig(OUT_FIGURES / "decile_lift.png"); plt.close(fig)
 
 
-def cluster_bootstrap(B=500):
+def cluster_bootstrap(B=1000):
     """按公司（firm_id）聚类的成对 Bootstrap：test 集上对"公司"有放回重抽样（同一公司全部年度一起进样本），
-    计算三模型 PR-AUC / AUC 及 XGB−LR 差值的 95% 百分位置信区间。"""
+    计算各模型 PR-AUC / AUC 及 XGB−LR 差值的 95% 百分位置信区间。"""
     rng = np.random.default_rng(SEED)
     data = {}
-    for m in ["lr", "xgb", "lgbm"]:
+    for m in ["lr", "lr_unweighted", "xgb", "lgbm"]:
         d = load_pred(f"{m}_full_t1_test").sort_values(["firm_id", "year"]).reset_index(drop=True)
         data[m] = d
     y = data["lr"]["label"].values.astype(int)
@@ -130,7 +131,7 @@ def cluster_bootstrap(B=500):
 
     rows = []
     n_ok = len(boot["lr"]["pr_auc"])
-    for m in ["lr", "xgb", "lgbm"]:
+    for m in ["lr", "lr_unweighted", "xgb", "lgbm"]:
         for j, metric in enumerate(["pr_auc", "auc"]):
             arr = np.array(boot[m][metric])
             rows.append({"comparison": m, "metric": metric, "point": round(float(pts[m][j]), 5),
@@ -146,16 +147,16 @@ def cluster_bootstrap(B=500):
                      "n_firms": int(len(uniq)), "n_boot": int(n_ok)})
     out = pd.DataFrame(rows)
     out.to_csv(OUT_TABLES / "metrics_bootstrap.csv", index=False)
-    log("\n聚类 Bootstrap（按公司重抽样，B=500，95% CI；metrics_bootstrap）:\n", out.to_string(index=False))
+    log("\n聚类 Bootstrap（按公司重抽样，B=1000，95% CI；metrics_bootstrap）:\n", out.to_string(index=False))
     return out
 
 
 def main():
     log("=" * 70); log("06 评估"); log("=" * 70)
 
-    # ---------- 1) 主结果表（k=1，全量特征，三模型，val/test） ----------
+    # ---------- 1) 主结果表（k=1，全量特征，三模型 + 不加权 LR，val/test） ----------
     rows = []
-    for m in ["lr", "xgb", "lgbm"]:
+    for m in ["lr", "lr_unweighted", "xgb", "lgbm"]:
         for split in ["val", "test"]:
             d = load_pred(f"{m}_full_t1_{split}")
             r = {"model": m, "k": 1, "variant": "full", "split": split}
@@ -193,6 +194,24 @@ def main():
     abl = pd.DataFrame(rows)
     abl.to_csv(OUT_TABLES / "metrics_ablation.csv", index=False)
     log("\n消融实验（metrics_ablation）:\n", abl.to_string(index=False))
+    # 消融宽表：每个模型 × 变体一行，val/test 并排，附相对 fin 的增量，便于检查方向是否跨样本一致
+    wide_rows = []
+    vorder = {"fin": 0, "fin_gov": 1, "fin_gov_ma": 2}
+    for m in ["lr", "xgb", "lgbm"]:
+        base_val = abl[(abl["model"] == m) & (abl["variant"] == "fin") & (abl["split"] == "val")]["pr_auc"].iloc[0]
+        base_test = abl[(abl["model"] == m) & (abl["variant"] == "fin") & (abl["split"] == "test")]["pr_auc"].iloc[0]
+        for v in ["fin", "fin_gov", "fin_gov_ma"]:
+            sub = abl[(abl["model"] == m) & (abl["variant"] == v)]
+            rv = sub[sub["split"] == "val"].iloc[0]; rt = sub[sub["split"] == "test"].iloc[0]
+            wide_rows.append({"model": m, "variant": v,
+                              "val_pr_auc": float(rv["pr_auc"]), "test_pr_auc": float(rt["pr_auc"]),
+                              "val_auc": float(rv["auc"]), "test_auc": float(rt["auc"]),
+                              "val_delta_vs_fin": round(float(rv["pr_auc"]) - float(base_val), 5),
+                              "test_delta_vs_fin": round(float(rt["pr_auc"]) - float(base_test), 5),
+                              "order": vorder[v]})
+    abl_wide = pd.DataFrame(wide_rows).sort_values(["model", "order"]).drop(columns="order")
+    abl_wide.to_csv(OUT_TABLES / "metrics_ablation_wide.csv", index=False)
+    log("\n消融宽表（val vs test 并排；metrics_ablation_wide）:\n", abl_wide.to_string(index=False))
 
     # ---------- 4) 分年度稳定性（test 年 2022/2023；主模型三模型） ----------
     rows = []
@@ -205,8 +224,8 @@ def main():
     byyr.to_csv(OUT_TABLES / "metrics_by_year.csv", index=False)
     log("\n分年度（test 2022/2023）:\n", byyr.to_string(index=False))
 
-    # ---------- 4b) 聚类 Bootstrap 置信区间（按公司重抽样） ----------
-    cluster_bootstrap(B=500)
+    # ---------- 4b) 聚类 Bootstrap 置信区间（按公司重抽样，B=1000） ----------
+    cluster_bootstrap(B=1000)
 
     # ---------- 5) 图 ----------
     curve_plots()

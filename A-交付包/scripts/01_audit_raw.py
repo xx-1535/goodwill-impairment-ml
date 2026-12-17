@@ -143,7 +143,35 @@ def main():
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups", n_dup_groups)
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_conflict", n_conflict)
     rec("BDT_ExcessiveDebt(第一大股东)", "dup_groups_rate_max_diff", max_diff)
+    # 标记列（ST / IsNewOrSuspend / ISBSE）在重复组内的变化情况
+    flag_chk = (d.group_by(["Symbol", "Enddate"]).agg([
+        pl.col("ST").n_unique().alias("nst"),
+        pl.col("IsNewOrSuspend").n_unique().alias("nnew"),
+        pl.col("ISBSE").n_unique().alias("nisbse"),
+        pl.len().alias("n_rows")])).filter(pl.col("n_rows") > 1)
+    n_st_var = flag_chk.filter(pl.col("nst") > 1).shape[0]
+    n_new_var = flag_chk.filter(pl.col("nnew") > 1).shape[0]
+    n_isbse_var = flag_chk.filter(pl.col("nisbse") > 1).shape[0]
+    log(f"重复组标记列变化: ST 变化 {n_st_var} 组；IsNewOrSuspend 变化 {n_new_var} 组；ISBSE 变化 {n_isbse_var} 组")
     dd = d.unique(["Symbol", "Enddate"], keep="first")
+    n_empty = int((dd["LargestHolderRate"].cast(pl.String) == "").sum())
+    # 单独输出去重审计表（供复核）
+    top1_rows = [
+        {"metric": "n_rows_raw", "value": d.shape[0], "note": "原始行数（246176）"},
+        {"metric": "n_unique_keys", "value": d.select(["Symbol", "Enddate"]).unique().shape[0], "note": "(Symbol, Enddate) 唯一键数"},
+        {"metric": "n_removed_rows", "value": d.shape[0] - dd.shape[0], "note": "去重删除行数"},
+        {"metric": "n_dup_groups", "value": n_dup_groups, "note": "含重复的 (Symbol, Enddate) 组数"},
+        {"metric": "n_dup_groups_rate_equal", "value": n_dup_groups - n_conflict, "note": "组内 LargestHolderRate 完全一致的组数"},
+        {"metric": "n_dup_groups_rate_conflict", "value": n_conflict, "note": "组内 LargestHolderRate 不一致的组数"},
+        {"metric": "rate_max_diff_in_dup_group", "value": max_diff, "note": "重复组内持股比例极差的最大值"},
+        {"metric": "n_dup_groups_ST_varies", "value": n_st_var, "note": "重复组内 ST 标记存在变化的组数"},
+        {"metric": "n_dup_groups_IsNewOrSuspend_varies", "value": n_new_var, "note": "重复组内 IsNewOrSuspend 标记存在变化的组数"},
+        {"metric": "n_dup_groups_ISBSE_varies", "value": n_isbse_var, "note": "重复组内 ISBSE 标记存在变化的组数"},
+        {"metric": "n_rows_after_dedup", "value": dd.shape[0], "note": "去重后行数"},
+        {"metric": "n_missing_rate_after_dedup", "value": dd["LargestHolderRate"].null_count(), "note": "去重后 LargestHolderRate 缺失"},
+        {"metric": "n_empty_string_rate_after_dedup", "value": n_empty, "note": "去重后 LargestHolderRate 空字符串"},
+    ]
+    pl.DataFrame(top1_rows).write_csv(OUT_TABLES / "top1_dedup_audit.csv")
     log(f"去重后 LargestHolderRate 缺失: {dd['LargestHolderRate'].null_count()} | "
         f"空字符串: {(dd['LargestHolderRate'].cast(pl.String) == '').sum()}")
     log(f"Enddate 12-31 占比: {dd['Enddate'].str.ends_with('12-31').mean():.4f}")

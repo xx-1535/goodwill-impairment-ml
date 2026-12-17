@@ -3,7 +3,8 @@
 
 做法：
   - 基线：L2 逻辑回归（class_weight=balanced），特征标准化后拟合，报告系数；
-    正则强度 C 在 {0.001, 0.01, 0.1, 1, 10} 中按 val PR-AUC 选择
+    正则强度 C 在 {0.001, 0.01, 0.1, 1, 10} 中按 val PR-AUC 选择；
+    另训练一份 class_weight=None 的逻辑回归（lr_unweighted）用于系数/OR 的经济解释
   - 主模型：XGBoost 与 LightGBM 都跑，用 scale_pos_weight 处理类不平衡，
     val 上按 PR-AUC 早停/选参：XGB 搜索 max_depth∈{2,3,4,5}，LGBM 搜索 num_leaves∈{7,15,31,63}；
     val PR-AUC 最高者为主模型、另一作稳健性对照（其余超参固定，属有限网格搜索）
@@ -162,6 +163,31 @@ def main():
             coef["abs_coef"] = coef["coef"].abs()
             coef.sort_values("abs_coef", ascending=False).to_csv(OUT_TABLES / "coef_lr.csv", index=False)
             log(f"LR best C={best_lr_params['C']}, val PR-AUC={best_lr_p:.4f}; 系数表 → coef_lr.csv")
+
+        # --- 1.1b LR（不加权，用于经济关系/系数解释；与 balanced 版区分） ---
+        best_lrnw, best_lrnw_p, best_lrnw_params = None, -1, None
+        for C in [0.001, 0.01, 0.1, 1.0, 10.0]:
+            clf, params = fit_lr(Xtr_l, ytr_l, Xva_l, yva_l, C=C, balanced=False)
+            p = clf.predict_proba(Xva_l)[:, 1]
+            auc = pr_auc(yva_l, p)
+            selection.append({"k": k, "variant": "full", "model": "lr_unweighted", "params": json.dumps(params),
+                              "val_pr_auc": round(auc, 5), "val_auc": None, "val_recall_top10": None,
+                              "chosen": False})
+            if auc > best_lrnw_p:
+                best_lrnw_p, best_lrnw, best_lrnw_params = auc, clf, params
+        for r in selection:
+            if r["k"] == k and r["model"] == "lr_unweighted" and r["variant"] == "full" and r["params"] == json.dumps(best_lrnw_params):
+                r["chosen"] = True
+        save_preds(mva_l, yva_l, best_lrnw.predict_proba(Xva_l)[:, 1], OUT_PRED / f"lr_unweighted_full_t{k}_val.parquet")
+        save_preds(mte_l, yte_l, best_lrnw.predict_proba(Xte_l)[:, 1], OUT_PRED / f"lr_unweighted_full_t{k}_test.parquet")
+        if k == 1:
+            import joblib
+            joblib.dump(best_lrnw, OUT_MODELS / "lr_unweighted_full_t1.joblib")
+            coef_nw = pd.DataFrame({"feature": cols_lr, "coef": best_lrnw.coef_[0],
+                                    "odds_ratio": np.exp(best_lrnw.coef_[0])})
+            coef_nw["abs_coef"] = coef_nw["coef"].abs()
+            coef_nw.sort_values("abs_coef", ascending=False).to_csv(OUT_TABLES / "coef_lr_unweighted.csv", index=False)
+            log(f"LR(不加权) best C={best_lrnw_params['C']}, val PR-AUC={best_lrnw_p:.4f}; 系数表 → coef_lr_unweighted.csv")
 
         # --- 1.2 XGB（按深度调参：depth 2/3/4/5，val 选） ---
         best_xgb, best_xgb_p, best_xgb_params, best_xgb_depth = None, -1, None, None

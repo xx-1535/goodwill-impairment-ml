@@ -56,7 +56,7 @@
 
 - `A-交付包/data/interim/panel_base.parquet`：清洗后公司-年度面板（当年值 + 标签 + 来源标记）。
 - `A-交付包/data/processed/features_t1.parquet`、`features_t2.parquet`：建模用特征表（X 为 t−1 / t−2 对齐），含 `split` 列。
-- `A-交付包/outputs/tables/`：`sample_audit.csv`、`missing_report.csv`、`feature_list.csv`、`panel_by_year.csv`、`split_summary_t1/t2.csv`、`metrics_main.csv`、`metrics_decay.csv`、`metrics_ablation.csv`、`metrics_by_year.csv`、`metrics_bootstrap.csv`、`coef_lr.csv`、`feature_importance.csv`。
+- `A-交付包/outputs/tables/`：`sample_audit.csv`、`missing_report.csv`、`feature_list.csv`、`panel_by_year.csv`、`split_summary_t1/t2.csv`、`metrics_main.csv`、`metrics_decay.csv`、`metrics_ablation.csv`、`metrics_ablation_wide.csv`、`metrics_by_year.csv`、`metrics_bootstrap.csv`、`metrics_sensitivity_vam.csv`、`coef_lr.csv`、`coef_lr_unweighted.csv`、`feature_importance.csv`、`top1_dedup_audit.csv`。
 - `A-交付包/outputs/figures/`：PR 曲线、ROC、十分位提升、时间衰减对比、分年度指标。
 - `A-交付包/outputs/models/`：LR / XGB / LGBM 模型文件 + 预处理对象 + `model_card.json`。
 - `A-交付包/outputs/predictions/test_predictions.parquet`：逐样本预测概率（供 B 做 SHAP、C 做表）。

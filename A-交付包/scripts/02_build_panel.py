@@ -131,6 +131,13 @@ def main():
     # 3.3 第一大股东：按 (Symbol, Enddate) 去重（修第 2 条），再筛 12-31
     top = pl.read_csv(FILES["top1"], schema_overrides={"Symbol": pl.String}, infer_schema_length=10000)
     n_top0 = top.shape[0]
+    # 去重前核验：同一 (Symbol, Enddate) 重复组内 LargestHolderRate 必须一致，否则停止并回查口径
+    _dup = (top.with_columns(pl.col("LargestHolderRate").cast(pl.Float64, strict=False).alias("_rate"))
+               .group_by(["Symbol", "Enddate"])
+               .agg([pl.col("_rate").n_unique().alias("n_uniq"), pl.len().alias("n")]))
+    _conflict = _dup.filter((pl.col("n") > 1) & (pl.col("n_uniq") > 1)).shape[0]
+    assert _conflict == 0, f"第一大股东重复组内持股比例不一致: {_conflict} 组，停止并回查口径"
+    log(f"  第一大股东去重核验: 重复组 {_dup.filter(pl.col('n') > 1).shape[0]} 个，组内持股比例不一致 0 个（可安全按首条去重）")
     top = top.unique(["Symbol", "Enddate"], keep="first")
     n_top1 = top.shape[0]
     top = (top.with_columns([

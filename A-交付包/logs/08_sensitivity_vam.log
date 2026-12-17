@@ -1,0 +1,27 @@
+======================================================================
+08 敏感性分析：剔除 vam_completion 特征后重训
+======================================================================
+沿用已选超参: LR C=0.001 | XGB max_depth=4 | LGBM num_leaves=63
+[tree] 全部特征 40 + 指示 40；剔除 ['vam_completion_t1', 'vam_completion_t1_3yr'] 及对应指示
+[lr] 全部特征 40 + 指示 40；剔除 ['vam_completion_t1', 'vam_completion_t1_3yr'] 及对应指示
+
+敏感性分析（metrics_sensitivity_vam）:
+ model           variant split    n  pos  pos_rate     auc  pr_auc  recall_top10  precision_top10  lift_top10
+   lr              full   val 2208  739    0.3347 0.69470 0.50539       0.16779          0.56109       1.676
+   lr              full  test 4786 1787    0.3734 0.68946 0.53827       0.15893          0.59290       1.588
+   lr no_vam_completion   val 2208  739    0.3347 0.69357 0.50696       0.17185          0.57466       1.717
+   lr no_vam_completion  test 4786 1787    0.3734 0.68901 0.53876       0.15781          0.58873       1.577
+  xgb              full   val 2208  739    0.3347 0.70917 0.53283       0.18539          0.61991       1.852
+  xgb              full  test 4786 1787    0.3734 0.69965 0.54294       0.16508          0.61587       1.649
+  xgb no_vam_completion   val 2208  739    0.3347 0.70644 0.52605       0.18133          0.60633       1.812
+  xgb no_vam_completion  test 4786 1787    0.3734 0.69549 0.54326       0.16396          0.61169       1.638
+ lgbm              full   val 2208  739    0.3347 0.71013 0.52921       0.18133          0.60633       1.812
+ lgbm              full  test 4786 1787    0.3734 0.69094 0.53863       0.15725          0.58664       1.571
+ lgbm no_vam_completion   val 2208  739    0.3347 0.71210 0.53067       0.18403          0.61538       1.839
+ lgbm no_vam_completion  test 4786 1787    0.3734 0.68812 0.53288       0.15893          0.59290       1.588
+  lgbm/test: PR-AUC full=0.5386 → no_vam_completion=0.5329 (差 -0.0058)
+  lgbm/val: PR-AUC full=0.5292 → no_vam_completion=0.5307 (差 +0.0015)
+  lr/test: PR-AUC full=0.5383 → no_vam_completion=0.5388 (差 +0.0005)
+  lr/val: PR-AUC full=0.5054 → no_vam_completion=0.5070 (差 +0.0016)
+  xgb/test: PR-AUC full=0.5429 → no_vam_completion=0.5433 (差 +0.0003)
+  xgb/val: PR-AUC full=0.5328 → no_vam_completion=0.5261 (差 -0.0068)

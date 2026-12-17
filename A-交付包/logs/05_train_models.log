@@ -5,6 +5,7 @@
 ===== t-1 特征 ===== tree: 16362 行, 80 列(含 40 指示) | lr: 16362 行, 80 列
 train: 9368 行, 正样本 3277 (34.98%); scale_pos_weight=1.859
 LR best C=0.001, val PR-AUC=0.5054; 系数表 → coef_lr.csv
+LR(不加权) best C=0.001, val PR-AUC=0.5052; 系数表 → coef_lr_unweighted.csv
   XGB depth=2: best_iter=74, val PR-AUC=0.5259
   XGB depth=3: best_iter=93, val PR-AUC=0.5284
   XGB depth=4: best_iter=97, val PR-AUC=0.5328
@@ -45,6 +46,6 @@ train: 9368 行, 正样本 3277 (34.98%); scale_pos_weight=1.859
  1       full   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 97, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53283      NaN               NaN    True
  1 fin_gov_ma   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 97, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53283      NaN               NaN    True
  2       full   xgb {"max_depth": 2, "learning_rate": 0.05, "n_estimators": 186, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53113      NaN               NaN   False
- 1       full  lgbm                                                    {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 20, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52921      NaN               NaN    True
  1 fin_gov_ma  lgbm                                                    {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 20, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52921      NaN               NaN    True
+ 1       full  lgbm                                                    {"num_leaves": 63, "learning_rate": 0.05, "n_estimators": 20, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52921      NaN               NaN    True
  1       full   xgb  {"max_depth": 3, "learning_rate": 0.05, "n_estimators": 93, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.52837      NaN               NaN   False

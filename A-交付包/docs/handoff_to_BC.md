@@ -30,7 +30,11 @@
 | 消融（财务/治理/并购） | `outputs/tables/metrics_ablation.csv` |
 | 时间衰减 | `outputs/tables/metrics_decay.csv` |
 | 分年度 | `outputs/tables/metrics_by_year.csv` |
-| 稳定性（Bootstrap 95% CI） | `outputs/tables/metrics_bootstrap.csv` |
+| 稳定性（Bootstrap 95% CI，B=1000） | `outputs/tables/metrics_bootstrap.csv` |
+| 消融（val/test 宽表） | `outputs/tables/metrics_ablation_wide.csv` |
+| 敏感性（剔除 vam_completion） | `outputs/tables/metrics_sensitivity_vam.csv` |
+| 不加权 LR 系数（经济解释） | `outputs/tables/coef_lr_unweighted.csv` |
+| 第一大股东去重审计 | `outputs/tables/top1_dedup_audit.csv` |
 | LR 系数 | `outputs/tables/coef_lr.csv` |
 | 特征重要性 | `outputs/tables/feature_importance_xgb.csv`、`feature_importance_lgbm.csv` |
 | 图 | `outputs/figures/pr_curve_test.png`、`roc_curve_test.png`、`decile_lift.png`、`decay_t1_vs_t2.png`、`metrics_by_year.png` |

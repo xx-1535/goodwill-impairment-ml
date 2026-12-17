@@ -10,7 +10,8 @@
 
 | 模型 | val PR-AUC | test PR-AUC | test AUC | test Recall@Top10% | test Lift@Top10% |
 |---|---|---|---|---|---|
-| LR（基线） | 0.5054 | 0.5383 | 0.6895 | 0.1589 | 1.588 |
+| LR（balanced，预测基线） | 0.5054 | 0.5383 | 0.6895 | 0.1589 | 1.588 |
+| LR（不加权，系数解释用） | 0.5052 | 0.5378 | 0.6888 | 0.1589 | 1.588 |
 | **XGBoost（主模型）** | **0.5328** | **0.5429** | **0.6997** | **0.1651** | **1.649** |
 | LightGBM | 0.5292 | 0.5386 | 0.6909 | 0.1573 | 1.571 |
 | LR + SMOTE（敏感性对照） | 0.5008 | 0.5353 | 0.6881 | 0.1595 | 1.594 |
@@ -18,7 +19,7 @@
 > 主模型按事先规则「val PR-AUC 最高」选为 XGBoost；test 上三模型 PR-AUC 接近（0.538–0.543），未用 test 重新选型。test 随机基线 PR-AUC = 正样本率 0.3734。
 > 超参在有限网格内按 val PR-AUC 选择：LR C∈{0.001,0.01,0.1,1,10}；XGB max_depth∈{2,3,4,5}；LGBM num_leaves∈{7,15,31,63}。
 >
-> **统计稳定性（按公司聚类 Bootstrap，B=500，95% CI）**：XGB PR-AUC 0.5429 [0.5136, 0.5689]、AUC 0.6997 [0.6821, 0.7167]；XGB−LR 的 PR-AUC 差 +0.0047 [−0.0092, +0.0194]（含 0，不显著），AUC 差 +0.0102 [+0.0017, +0.0180]。详见 `outputs/tables/metrics_bootstrap.csv` 与 `reports/A_结果摘要.md`。
+> **统计稳定性（按公司聚类 Bootstrap，B=1000，95% CI）**：XGB PR-AUC 0.5429 [0.5130, 0.5710]、AUC 0.6997 [0.6820, 0.7162]；LR PR-AUC [0.5079, 0.5675]；XGB−LR 的 PR-AUC 差 +0.0047 [−0.0101, +0.0198]（含 0，不显著），AUC 差 +0.0102 [+0.0016, +0.0181]。详见 `outputs/tables/metrics_bootstrap.csv` 与 `reports/A_结果摘要.md`。
 
 **PR 曲线（test，主指标）**
 
@@ -48,21 +49,23 @@
 | XGBoost | 0.5271 | 0.5374 | **0.5429** |
 | LightGBM | 0.5266 | 0.5298 | **0.5386** |
 
-> 结论：治理/并购特征在三个模型上方向一致地带来约 +1~1.6 个百分点的小幅增量，幅度有限但符号稳定。
+> 结论：test 上三模型均单调小幅上升（+1.0~1.6 个百分点），但验证集不一致：+治理一步在 XGB（0.5219 vs 0.5241）、LGBM（0.5051 vs 0.5079）上略降，LR 的 +并购增量小于 +治理。稳妥写法：并购特征增量 val/test 同向为正，治理特征增量只在 test 为正、val 树模型略负，存在样本依赖性（宽表见 `outputs/tables/metrics_ablation_wide.csv`）。
+>
+> **敏感性（剔除 `vam_completion`）**：test PR-AUC 变化 LR +0.0005、XGB +0.0003、LGBM −0.0058，变化均 ≤0.007 → 模型不依赖这个缺失 91.7% 的变量（`metrics_sensitivity_vam.csv`）。
 
-## 文件导航（仓库共 130 个跟踪文件；`A-交付包/` 内 105 个，下表）
+## 文件导航（仓库共 141 个跟踪文件；`A-交付包/` 内 116 个，下表）
 
 | 位置 | 数量 | 内容 |
 |---|---|---|
-| `scripts/` | 10 | `00`–`07` 八个步骤脚本 + `_config.py` + `_io_utils.py` |
+| `scripts/` | 11 | `00`–`08` 九个步骤脚本 + `_config.py` + `_io_utils.py` |
 | `docs/` | 5 | 任务书、数据审计、变量字典、方法说明、给 B/C 的交接说明 |
 | `data/interim/`、`data/processed/` | 8 | 清洗后面板与建模特征表（parquet） |
-| `outputs/tables/` | 23 | 指标表、缺失表、特征清单、审计表、Bootstrap 置信区间、自检结果 |
+| `outputs/tables/` | 27 | 指标表、缺失表、特征清单、审计表、Bootstrap 置信区间、消融宽表、敏感性表、自检结果 |
 | `outputs/figures/` | 5 | 上面 5 张图 |
-| `outputs/models/` | 4 | XGB / LGBM / LR 模型文件 + model_meta.json |
-| `outputs/predictions/` | 35 | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
+| `outputs/models/` | 5 | XGB / LGBM / LR(balanced) / LR(不加权) 模型文件 + model_meta.json |
+| `outputs/predictions/` | 39 | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
 | `reports/` | 3 | 结果摘要（给 C）、model card、自检报告 |
-| `logs/` | 7 | 01–07 运行日志 |
+| `logs/` | 8 | 01–08 运行日志 |
 | `tests/` | 2 | 冒烟测试 + 独立自检 |
 | 根文件 | 3 | `CLAUDE.md`、`README.md`、`requirements.txt` |
 
@@ -81,7 +84,7 @@ A-交付包/
 │  ├─ data_dictionary.md     变量字典、公式、缺失假设
 │  ├─ evidence_map.md        方法 → 做法 → 实现脚本
 │  └─ handoff_to_BC.md       给 B（SHAP/文本接入）与 C（写作表格）的交接
-├─ scripts/                  00 环境检查 → 07 导出，顺序可复跑
+├─ scripts/                  00 环境检查 → 08 敏感性，顺序可复跑
 ├─ data/interim/             panel_base.parquet（全量年度面板）、panel_sample.parquet（样本框）
 ├─ data/processed/           features_t1/t2*.parquet（建模表：tree 缺失原生 / lr 填补标准化）
 ├─ outputs/tables/           全部结果表（csv，清单见下）
@@ -107,7 +110,9 @@ python -m venv .venv
 .venv/Scripts/python.exe scripts/05_train_models.py     # LR / XGB / LGBM + 消融 + SMOTE
 .venv/Scripts/python.exe scripts/06_evaluate.py         # 指标表 + 图 + 主模型选择
 .venv/Scripts/python.exe scripts/07_export_for_shap.py  # 交接物
+.venv/Scripts/python.exe scripts/08_sensitivity_vam.py   # 敏感性：剔除 vam_completion 后重训
 .venv/Scripts/python.exe tests/test_checks.py           # 冒烟测试（应 ALL PASS）
+.venv/Scripts/python.exe tests/selfcheck_independent.py  # 独立自检（原始表重算，应 7/7 PASS）
 ```
 
 原始表放在 `小组论文/数据/raw data/`（已随仓库提供）。队友的 `数据/panel_clean.csv` 与 `clean_panel.py` 原样保留，未改动。
@@ -132,6 +137,7 @@ python -m venv .venv
 | feature_list.csv | 40 个特征的分组（financial/governance/ma）与可用时点 |
 | preprocess_params_t1.csv / _t2.csv | 训练年缩尾分位、中位数、均值、标准差 |
 | model_selection.csv | 全部候选（含消融 3 变体）的 val PR-AUC 与超参 |
-| metrics_main.csv / metrics_ablation.csv / metrics_decay.csv / metrics_by_year.csv / metrics_bootstrap.csv | 主结果/消融/衰减/分年度/聚类 Bootstrap 置信区间 |
-| coef_lr.csv / feature_importance_xgb.csv / feature_importance_lgbm.csv / feature_importance.csv | 可解释性输入 |
+| metrics_main.csv / metrics_ablation.csv / metrics_ablation_wide.csv / metrics_decay.csv / metrics_by_year.csv / metrics_bootstrap.csv / metrics_sensitivity_vam.csv | 主结果/消融（长表与宽表）/衰减/分年度/聚类 Bootstrap CI/剔除 VAM 完成率敏感性 |
+| coef_lr.csv / coef_lr_unweighted.csv / feature_importance_xgb.csv / feature_importance_lgbm.csv / feature_importance.csv | 可解释性输入（经济解释用不加权 LR 系数） |
+| top1_dedup_audit.csv | 第一大股东去重一致性审计 |
 | main_model_choice.json | 主模型选择记录 |

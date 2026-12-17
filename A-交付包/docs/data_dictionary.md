@@ -55,6 +55,8 @@
 | LR 缺失填补 | train 中位数填补 + 缺失指示列 | `features_t1_lr.parquet` |
 | 树模型缺失 | 原生处理（NaN 保留）+ 缺失指示列 | `features_t1_tree.parquet` |
 | 切分 | train 2016–2020 / val 2021 / test 2022–2023（按年，不随机） | `split_summary_t1.csv` |
+| 系数解释 | 经济关系/OR 用不加权 LR（`coef_lr_unweighted.csv`）；balanced LR 仅作类不平衡下的预测基线（`coef_lr.csv`），不用于解释 OR | 05 |
+| 高缺失变量敏感性 | 剔除 `vam_completion` 特征及指示列后重训，PR-AUC 变化 ≤0.007，模型不依赖该变量 | `metrics_sensitivity_vam.csv` |
 
 ## 5. 假设与局限（写进报告）
 
