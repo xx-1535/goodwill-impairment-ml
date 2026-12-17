@@ -1,0 +1,4 @@
+Symbol [证券代码] - 以沪、深、北证券交易所公布的证券代码为准。
+StockDeliveryDay [股权交割日] - 
+CommitPerform [承诺业绩] - 
+ActPerform [实际业绩] - 

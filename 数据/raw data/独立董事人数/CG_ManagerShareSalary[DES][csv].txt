@@ -1,0 +1,4 @@
+Symbol [证券代码] - null
+Enddate [统计截止日期] - null
+StatisticalCaliber [统计口径] - 针对该表所有统计指标进行统计口径区分，1=年末在职人员；2=本年度所有人员（包含离职、在职、退休等人员）。
+IndependentDirectorNumber [其中：独立董事人数] - null
