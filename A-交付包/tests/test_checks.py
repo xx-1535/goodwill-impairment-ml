@@ -57,10 +57,16 @@ def main():
     check(int(float(pp_map["modeling_positive_complete"])) + int(float(pp_map["modeling_positive_partial"])) == 5803,
           "正样本 = complete + partial（3023 + 2780）")
     check(float(pp_map["negative_abs_to_positive_ratio"]) < 0.01, "负金额占比 < 1%（冲回调整可忽略）")
+    # 两类正样本年份分布表：complete+partial 每年合计 = 正样本数，且跨年一致
+    pyy = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_positive_partial_by_year.csv")
+    check(pyy.shape[0] == 8, "年份分布覆盖 2016–2023 共 8 年")
+    check((pyy["positive_complete"] + pyy["positive_partial"]).sum() == 5803,
+          "年份分布 complete+partial 合计 = 5803")
     # 选择偏差对比表存在且含关键变量
     sb = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_selection_bias.csv")
     sb_vars = set(sb["variable"].to_list())
-    check({"ln_assets", "lev_cmp", "year_2023_n"}.issubset(sb_vars), "选择偏差对比表含规模/负债率/年份分布")
+    check({"ln_assets", "ln_goodwill", "lev_cmp", "audit", "year_2023_n", "board_size_coverage"}.issubset(sb_vars),
+          "选择偏差对比表含规模/商誉/负债率/审计/年份分布/覆盖率")
 
     print("== 3. 无泄漏：特征命名只含 t-1 / t-2 后缀 ==")
     feat1 = [c for c in f1.columns if c not in ("firm_id", "year", "label")]

@@ -7,6 +7,8 @@
     另训练一份 class_weight=None 的逻辑回归（lr_unweighted）用于系数/OR 的经济解释
   - 主模型：XGBoost 与 LightGBM 都跑，用 scale_pos_weight 处理类不平衡，
     val 上按 PR-AUC 早停/选参：XGB 搜索 max_depth∈{2,3,4,5}，LGBM 搜索 num_leaves∈{7,15,31,63}；
+    learning_rate=0.05 为事先固定的主参数（不进调参网格，见 fit_xgb/fit_lgbm 默认值），
+    0.03 仅作事后敏感性检验（scripts/10_lgbm_lr_sensitivity.py），不参与主模型选型；
     val PR-AUC 最高者为主模型、另一作稳健性对照（其余超参固定，属有限网格搜索）
   - 敏感性对照：SMOTE 只在训练集内部做，验证/测试集保持不变
   - 特征消融：财务(fin) / +治理(fin_gov) / +并购(fin_gov_ma)

@@ -419,15 +419,27 @@ def main():
          "严格口径（仅金额完整且合计>0 判正）正样本数")
     prec("rule_diff_positives", int(smp["label"].sum()) - strict_pos,
          "两口径正样本差（= 部分缺失判正数）")
+    # 两类正样本的年份分布（终审要求：positive_complete / positive_partial 按年）
+    pos_by_year = (smp.filter(pl.col("label") == 1)
+                     .group_by("year")
+                     .agg([
+                         pl.col("label_status").filter(pl.col("label_status") == "positive_complete").len().alias("positive_complete"),
+                         pl.col("label_status").filter(pl.col("label_status") == "positive_partial").len().alias("positive_partial"),
+                     ])
+                     .with_columns(pl.lit(int(smp["label"].sum())).alias("total_positives"))
+                     .sort("year"))
+    pos_by_year.write_csv(OUT_TABLES / "goodwill_positive_partial_by_year.csv")
     pl.DataFrame(pa).write_csv(OUT_TABLES / "goodwill_positive_partial_audit.csv")
     log("  部分缺失正样本审计:\n", pl.DataFrame(pa))
+    log("  两类正样本年份分布（goodwill_positive_partial_by_year）:\n", pos_by_year)
 
     # ---- 8c. 标签可判定 vs 不可判定样本选择偏差对比（终审问题4） ----
     log("\n[8c] 标签可判定 vs 不可判定样本对比（选择偏差）")
     pot = smp_potential.with_columns(pl.col("label").is_not_null().cast(pl.Int8).alias("label_determined"))
-    # 派生规模/负债等度量（用报告年度当年值做粗对比）
+    # 派生规模/负债/商誉等度量（用报告年度当年值做粗对比）
     pot = pot.with_columns([
         pl.col("total_assets").log1p().alias("ln_assets"),
+        pl.col("goodwill").log1p().alias("ln_goodwill"),
         safe_div(pl.col("total_liab"), pl.col("total_assets")).alias("lev_cmp"),
         safe_div(pl.col("goodwill"), pl.col("total_assets")).alias("gw_ta_cmp"),
     ])
@@ -440,12 +452,19 @@ def main():
                 return round(float(s.drop_nulls().mean()), 4)
             return None
         return _s(det), _s(und)
-    for c in ["year", "ln_assets", "lev_cmp", "gw_ta_cmp", "audit", "top1_hold", "board_size"]:
+    for c in ["year", "ln_assets", "ln_goodwill", "lev_cmp", "gw_ta_cmp", "audit", "top1_hold", "board_size"]:
         dm, um = cmp_stat(c)
         if dm is None:
             continue
         cmp_rows.append({"variable": c, "determined_mean": dm, "undetermined_mean": um,
                          "diff": round(dm - um, 4) if (dm is not None and um is not None) else None})
+    # 覆盖率（非空比例）：明确报告各变量在两类样本中的可用率，缺失不猜测填充
+    for c in ["total_assets", "goodwill", "total_liab", "audit", "top1_hold", "board_size"]:
+        det_cov = float(pot.filter(pl.col("label_determined") == 1)[c].is_not_null().mean())
+        und_cov = float(pot.filter(pl.col("label_determined") == 0)[c].is_not_null().mean())
+        cmp_rows.append({"variable": c + "_coverage", "determined_mean": round(det_cov, 4),
+                         "undetermined_mean": round(und_cov, 4),
+                         "diff": round(det_cov - und_cov, 4)})
     # 治理变量缺失率对比
     for c in ["audit", "top1_hold", "board_size"]:
         det_miss = float(pot.filter(pl.col("label_determined") == 1)[c].is_null().mean())
