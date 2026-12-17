@@ -2,6 +2,72 @@
 
 > 成员 A（数据工程 + 建模）交付物。项目规则见 `CLAUDE.md`；任务书见 `docs/task_brief.md`；方法说明见 `docs/evidence_map.md`。
 
+## 结果速览
+
+**样本**：年初商誉 > 0，2016–2023 共 16,362 个公司-年、3,047 家公司，正样本 5,803（35.47%）。
+**切分**：train 2016–2020（9,368 行）/ val 2021（2,208 行）/ test 2022–2023（4,786 行，正样本率 37.34%）。
+**特征**：t−1 对齐 40 个（20 变量 × {t−1 值, t−1..t−3 三年滚动均值}）+ 缺失指示列。
+
+| 模型 | val PR-AUC | test PR-AUC | test AUC | test Recall@Top10% | test Lift@Top10% |
+|---|---|---|---|---|---|
+| LR（基线） | 0.5007 | **0.5422** | 0.6923 | 0.1640 | 1.638 |
+| **XGBoost（主模型）** | **0.5268** | 0.5404 | 0.6983 | 0.1606 | 1.605 |
+| LightGBM | 0.5150 | 0.5268 | 0.6828 | 0.1584 | 1.582 |
+| LR + SMOTE（敏感性对照） | 0.4854 | 0.5267 | 0.6828 | 0.1567 | 1.566 |
+
+> 主模型按 val PR-AUC 最高选为 XGBoost；test 上 LR 与 XGB 基本同水平（PR-AUC 0.542 vs 0.540）。
+> test 随机基线 PR-AUC = 正样本率 0.3734。
+
+**PR 曲线（test，主指标）**
+
+![PR 曲线](outputs/figures/pr_curve_test.png)
+
+**ROC 曲线（test）**
+
+![ROC 曲线](outputs/figures/roc_curve_test.png)
+
+**十分位提升（test：按预测风险从低到高分 10 组，看每组实际减值率）**
+
+![十分位提升](outputs/figures/decile_lift.png)
+
+**时间衰减：t−1 vs t−2（test PR-AUC）**
+
+![时间衰减](outputs/figures/decay_t1_vs_t2.png)
+
+**分年度稳定性（test PR-AUC：2022 vs 2023）**
+
+![分年度](outputs/figures/metrics_by_year.png)
+
+### 消融（test PR-AUC）：财务 → +治理 → +并购
+
+| 模型 | 财务 | +治理 | +并购 |
+|---|---|---|---|
+| LR | 0.5316 | 0.5392 | **0.5422** |
+| XGBoost | 0.5255 | 0.5367 | **0.5404** |
+| LightGBM | **0.5329** | 0.5294 | 0.5268 |
+
+> 结论：治理/并购特征在 LR 与 XGBoost 上带来约 +1 个百分点的小幅增量，在 LightGBM 上不稳定。
+
+## 文件导航（仓库共 109 个跟踪文件；`A-交付包/` 内 104 个，下表）
+
+| 位置 | 数量 | 内容 |
+|---|---|---|
+| `scripts/` | 10 | `00`–`07` 八个步骤脚本 + `_config.py` + `_io_utils.py` |
+| `docs/` | 5 | 任务书、数据审计、变量字典、方法说明、给 B/C 的交接说明 |
+| `data/interim/`、`data/processed/` | 8 | 清洗后面板与建模特征表（parquet） |
+| `outputs/tables/` | 22 | 指标表、缺失表、特征清单、审计表、自检结果 |
+| `outputs/figures/` | 5 | 上面 5 张图 |
+| `outputs/models/` | 4 | XGB / LGBM / LR 模型文件 + model_meta.json |
+| `outputs/predictions/` | 35 | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
+| `reports/` | 3 | 结果摘要（给 C）、model card、自检报告 |
+| `logs/` | 7 | 01–07 运行日志 |
+| `tests/` | 2 | 冒烟测试 + 独立自检 |
+| 根文件 | 3 | `CLAUDE.md`、`README.md`、`requirements.txt` |
+
+> 其余 5 个为仓库根目录文件：`.gitignore`、`README.md`、`项目操作通俗解释.md`、`数据/clean_panel.py`、`数据/panel_clean.csv`。
+
+> 说明：原始 10 张 CSMAR 表（约 73 MB）不入库，保留在本地 `小组论文/数据/raw data/`（见 `.gitignore`）；复现 `01`–`03` 时需自备该目录。
+
 ## 目录
 
 ```
@@ -21,7 +87,7 @@ A-交付包/
 ├─ outputs/figures/          PR/ROC/十分位提升/衰减/分年度 图
 ├─ outputs/models/           xgb_full_t1.json、lgbm_full_t1.txt、lr_full_t1.joblib、model_meta.json
 ├─ outputs/predictions/      逐样本预测与 SHAP 输入
-├─ reports/                  A_结果摘要.md（给 C）、model_card.md
+├─ reports/                  A_结果摘要.md（给 C）、model_card.md、自检报告.md
 ├─ tests/test_checks.py      键唯一/行数/无泄漏/切分/预测 冒烟测试
 └─ logs/                     每步运行日志
 ```
