@@ -7,7 +7,7 @@
   - 数据审计：`A-交付包/docs/data_audit.md`、`A-交付包/docs/data_dictionary.md`
   - 方法说明：`A-交付包/docs/evidence_map.md`
   - 结果摘要（给 B/C）：`A-交付包/reports/A_结果摘要.md`、`A-交付包/docs/handoff_to_BC.md`
-- `数据/`：队友原始交付（`clean_panel.py`、`panel_clean.csv`、`raw data/` 原始 10 张表），只读保留；原始 10 张表（约 76 MB）已随仓库提供，clone 后可完整复现 01→07。
+- `数据/`：队友原始交付（`clean_panel.py`、`panel_clean.csv`、`raw data/` 原始 10 张表 + 年报公告日期表），只读保留；原始数据（约 80 MB）已随仓库提供，clone 后可完整复现 00→09。
 - `项目分工与计划.md`、`项目操作通俗解释.md`、`项目方法索引.md`：开题时确定的项目文档。
 
 ## 快速结果（A 线，t-1 特征，test 2022–2023）

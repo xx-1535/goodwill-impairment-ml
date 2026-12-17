@@ -58,6 +58,12 @@
 | 系数解释 | 经济关系/OR 用不加权 LR（`coef_lr_unweighted.csv`）；balanced LR 仅作类不平衡下的预测基线（`coef_lr.csv`），不用于解释 OR | 05 |
 | 高缺失变量敏感性 | 剔除 `vam_completion` 特征及指示列后重训，PR-AUC 变化 ≤0.007，模型不依赖该变量 | `metrics_sensitivity_vam.csv` |
 
+## 四点五、年报公告日校验（`panel_announce_dates.parquet`）
+
+- `panel_announce_dates.parquet` 行数 = 样本 16,362，字段：`firm_id, year, label, ann_date_lag1/2/3, decision_date(=t-12-31), ann_available_lag1/2/3, timing_ok_lag1/2/3, date_verified_lag1, days_before_decision_lag1`。
+- 规则：`timing_ok_lag{k} = 公告日非空 且 公告日 < 决策日`（保守排除同日）。
+- 审计：t−1 可匹配 98.87%、晚于决策日 0 条；185 条未匹配（代码变更所致）标为未核实、保留样本。
+
 ## 5. 假设与局限（写进报告）
 
 - **A1**：商誉表中某公司-年没有减值准备记录 → 视为当年未计提减值（label=0）。

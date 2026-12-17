@@ -44,4 +44,5 @@ FILES = {
     "board": RAW / "董事会规模" / "OFDI_GOVERNINFO.csv",
     "vam": RAW / "业绩承诺_对赌" / "VAM_PERFORMACT.csv",
     "merger": RAW / "并购事件" / "VAM_MergerEvent.xlsx",
+    "announce": RAW / "2013-2023年年、中、季报基本情况文件" / "IAR_Rept.xlsx",
 }

@@ -27,6 +27,7 @@
 | 评估指标 | AUC、PR-AUC（主）、Recall@Top10%、Precision@Top10%、Lift；分年度稳定性；t−1 vs t−2 衰减；特征消融（val/test 宽表） | 06 |
 | 稳定性检验 | 按公司（firm_id）聚类的成对 Bootstrap（B=1000）给出 PR-AUC / AUC 及 XGB−LR 差值的 95% CI | 06 |
 | 敏感性分析 | 剔除 `vam_completion` 特征及指示列、沿用已选超参重训，比较 PR-AUC 变化 | 08 |
+| 公告日时点校验 | 读定期报告年报公告日，按决策日（t 年 12 月 31 日）校验特征所用年报是否已披露（保守排除同日）；未匹配标记不删除 | 09 |
 | SHAP（成员 B 负责） | 导出测试集特征矩阵与训练集背景样本，供 SHAP 计算 | 07 |
 | 文本特征（成员 B 负责） | 词典法 / 零样本 BERT 文本风险特征，按 `(firm_id, year)` merge 接入 | — |
 

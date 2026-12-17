@@ -92,6 +92,14 @@ def main():
     check(pred["prob_main"].min() >= 0 and pred["prob_main"].max() <= 1, "概率在 [0,1]")
     check(pred.select(["firm_id", "year"]).is_duplicated().sum() == 0, "预测 (firm_id, year) 唯一")
 
+    print("== 8. 年报公告日时点校验 ==")
+    import pandas as _pd
+    ad = _pd.read_csv(ROOT / "outputs" / "tables" / "announce_date_audit.csv")
+    ad_map = dict(zip(ad["metric"].astype(str), ad["value"]))
+    check(int(float(ad_map["lag1_late_vs_decision"])) == 0, "t-1 年报公告日均早于决策日（晚于决策日 0 条）")
+    pad = pl.read_parquet(DATA_INTERIM / "panel_announce_dates.parquet")
+    check(pad.shape[0] == smp.shape[0], f"panel_announce_dates 行数与样本一致（{pad.shape[0]}）")
+
     print("\nRESULT:", "ALL PASS" if not FAIL else f"{len(FAIL)} FAILED")
     sys.exit(0 if not FAIL else 1)
 
