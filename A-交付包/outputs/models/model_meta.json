@@ -1,0 +1,14 @@
+{
+  "seed": 42,
+  "split": {
+    "train": "2016-2020",
+    "val": "2021",
+    "test": "2022-2023"
+  },
+  "models": {
+    "lr": "LogisticRegression(C tuned, class_weight=balanced, L2)",
+    "xgb": "XGBClassifier(hist, aucpr early stop, scale_pos_weight)",
+    "lgbm": "LGBMClassifier(average_precision early stop, scale_pos_weight)"
+  },
+  "note_smote": "SMOTE only on training set, sensitivity check only"
+}

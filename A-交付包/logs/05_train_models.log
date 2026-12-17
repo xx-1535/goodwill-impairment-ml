@@ -1,0 +1,42 @@
+======================================================================
+05 建模：LR / XGBoost / LightGBM
+======================================================================
+
+===== t-1 特征 ===== tree: 16362 行, 70 列(含 30 指示) | lr: 16362 行, 70 列
+train: 9368 行, 正样本 3277 (34.98%); scale_pos_weight=1.859
+LR best C=0.01, val PR-AUC=0.5007; 系数表 → coef_lr.csv
+  XGB depth=3: best_iter=40, val PR-AUC=0.5240
+  XGB depth=4: best_iter=92, val PR-AUC=0.5268
+XGB best depth=4, val PR-AUC=0.5268; 重要性 → feature_importance_xgb.csv
+  LGBM leaves=15: best_iter=11, val PR-AUC=0.5047
+  LGBM leaves=31: best_iter=13, val PR-AUC=0.5150
+LGBM best leaves=31, val PR-AUC=0.5150; 重要性 → feature_importance_lgbm.csv
+
+===== 消融实验（k=1，val 选参已完成，用固定超参重训） =====
+  变体 fin: 24 特征 + 17 指示
+  变体 fin_gov: 32 特征 + 25 指示
+  变体 fin_gov_ma: 40 特征 + 30 指示
+
+===== SMOTE 敏感性对照（LR, 训练集内部过采样，sampling_strategy=1.0 至 1:1） =====
+  SMOTE 后训练集: 12182 行, 正样本 6091 (50.00%)
+  SMOTE-LR val PR-AUC=0.4854
+
+===== t-2 特征 ===== tree: 16362 行, 80 列(含 40 指示) | lr: 16362 行, 80 列
+train: 9368 行, 正样本 3277 (34.98%); scale_pos_weight=1.859
+  XGB depth=3: best_iter=60, val PR-AUC=0.5339
+  XGB depth=4: best_iter=157, val PR-AUC=0.5405
+  LGBM leaves=15: best_iter=15, val PR-AUC=0.5235
+  LGBM leaves=31: best_iter=15, val PR-AUC=0.5264
+
+模型选择汇总（val PR-AUC，前 10）:
+  k    variant model                                                                                                                                                                                             params  val_pr_auc  val_auc  val_recall_top10  chosen
+ 2       full   xgb {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 157, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.54049      NaN               NaN    True
+ 2       full   xgb  {"max_depth": 3, "learning_rate": 0.05, "n_estimators": 60, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.53385      NaN               NaN   False
+ 1       full   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 92, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.52678      NaN               NaN    True
+ 1 fin_gov_ma   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 92, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.52678      NaN               NaN    True
+ 2       full  lgbm                                                    {"num_leaves": 31, "learning_rate": 0.05, "n_estimators": 15, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52638      NaN               NaN    True
+ 1    fin_gov   xgb  {"max_depth": 4, "learning_rate": 0.05, "n_estimators": 59, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.52605      NaN               NaN    True
+ 1       full   xgb  {"max_depth": 3, "learning_rate": 0.05, "n_estimators": 40, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8, "min_child_weight": 5, "early_stopping_rounds": 50}     0.52402      NaN               NaN   False
+ 2       full  lgbm                                                    {"num_leaves": 15, "learning_rate": 0.05, "n_estimators": 15, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.52351      NaN               NaN   False
+ 1    fin_gov  lgbm                                                    {"num_leaves": 31, "learning_rate": 0.05, "n_estimators": 11, "scale_pos_weight": 1.858712236801953, "subsample": 0.8, "colsample_bytree": 0.8}     0.51955      NaN               NaN    True
+ 2       full    lr                                                                                                                                                            {"C": 0.01, "class_weight": "balanced"}     0.51918      NaN               NaN    True
