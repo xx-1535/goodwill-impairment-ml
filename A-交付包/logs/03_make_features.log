@@ -1,0 +1,18 @@
+======================================================================
+03 特征工程：时点对齐（t-1 / t-2，3 年滚动 = 先 shift 再 rolling）
+======================================================================
+输入 panel_base: 37891 行 × 28 列, 年份 2015-2023
+年度变量 20 个: ['roa', 'lev', 'ocf_ta', 'asset_turnover', 'gw_ta', 'gw_na', 'rev_growth', 'ln_goodwill', 'ln_total_assets', 'ln_revenue', 'ln_ocf', 'slog_net_profit', 'top1_hold', 'board_size', 'indep_ratio', 'audit', 'has_vam', 'vam_count', 'vam_completion', 'merge_count']
+
+--- 构造 t-1 特征表 ---
+特征列数: 40
+样本框(in_sample=1): 16362 行, 年份 2016-2023
+限定 2016–2023 后: 16362 行, 正样本 5803 (35.47%)
+已保存: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t1.parquet (16362 行 × 43 列)
+特征清单: 40 个 → outputs/tables/feature_list.csv
+
+--- 构造 t-2 特征表 ---
+特征列数: 40
+样本框(in_sample=1): 16362 行, 年份 2016-2023
+限定 2016–2023 后: 16362 行, 正样本 5803 (35.47%)
+已保存: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\data\processed\features_t2.parquet (16362 行 × 43 列)
