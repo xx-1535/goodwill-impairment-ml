@@ -94,7 +94,8 @@ def curve_plots():
 
 def cluster_bootstrap(B=1000):
     """按公司（firm_id）聚类的成对 Bootstrap：test 集上对"公司"有放回重抽样（同一公司全部年度一起进样本），
-    计算各模型 PR-AUC / AUC 及 XGB−LR 差值的 95% 百分位置信区间。"""
+    计算各模型 PR-AUC / AUC 及模型间差值的 95% 百分位置信区间。
+    差值：xgb-lr、lgbm-lr、lgbm-xgb（同一轮抽样共用同一批公司，配对，不独立抽样）。"""
     rng = np.random.default_rng(SEED)
     data = {}
     for m in ["lr", "lr_unweighted", "xgb", "lgbm"]:
@@ -114,7 +115,8 @@ def cluster_bootstrap(B=1000):
 
     pts = {m: point(y, probs[m]) for m in data}
     boot = {m: {"pr_auc": [], "auc": []} for m in data}
-    boot["xgb-lr"] = {"pr_auc": [], "auc": []}
+    diffs = ["xgb-lr", "lgbm-lr", "lgbm-xgb"]
+    boot.update({d: {"pr_auc": [], "auc": []} for d in diffs})
     for _ in range(B):
         pick = rng.integers(0, len(uniq), size=len(uniq))
         rows = np.concatenate([idx_by_firm[uniq[j]] for j in pick])
@@ -128,6 +130,10 @@ def cluster_bootstrap(B=1000):
             boot[m]["pr_auc"].append(ap); boot[m]["auc"].append(auc)
         boot["xgb-lr"]["pr_auc"].append(vals["xgb"][0] - vals["lr"][0])
         boot["xgb-lr"]["auc"].append(vals["xgb"][1] - vals["lr"][1])
+        boot["lgbm-lr"]["pr_auc"].append(vals["lgbm"][0] - vals["lr"][0])
+        boot["lgbm-lr"]["auc"].append(vals["lgbm"][1] - vals["lr"][1])
+        boot["lgbm-xgb"]["pr_auc"].append(vals["lgbm"][0] - vals["xgb"][0])
+        boot["lgbm-xgb"]["auc"].append(vals["lgbm"][1] - vals["xgb"][1])
 
     rows = []
     n_ok = len(boot["lr"]["pr_auc"])
@@ -138,13 +144,16 @@ def cluster_bootstrap(B=1000):
                          "ci_low": round(float(np.quantile(arr, 0.025)), 5),
                          "ci_high": round(float(np.quantile(arr, 0.975)), 5),
                          "n_firms": int(len(uniq)), "n_boot": int(n_ok)})
-    for j, metric in enumerate(["pr_auc", "auc"]):
-        arr = np.array(boot["xgb-lr"][metric])
-        pt = pts["xgb"][j] - pts["lr"][j]
-        rows.append({"comparison": "xgb-lr", "metric": metric + "_diff", "point": round(float(pt), 5),
-                     "ci_low": round(float(np.quantile(arr, 0.025)), 5),
-                     "ci_high": round(float(np.quantile(arr, 0.975)), 5),
-                     "n_firms": int(len(uniq)), "n_boot": int(n_ok)})
+    # 配对差值：a-b，点估计 = 点估计之差，CI 用同一批抽样差值的分位数
+    for d in diffs:
+        a, b = d.split("-")
+        for j, metric in enumerate(["pr_auc", "auc"]):
+            arr = np.array(boot[d][metric])
+            pt = pts[a][j] - pts[b][j]
+            rows.append({"comparison": d, "metric": metric + "_diff", "point": round(float(pt), 5),
+                         "ci_low": round(float(np.quantile(arr, 0.025)), 5),
+                         "ci_high": round(float(np.quantile(arr, 0.975)), 5),
+                         "n_firms": int(len(uniq)), "n_boot": int(n_ok)})
     out = pd.DataFrame(rows)
     out.to_csv(OUT_TABLES / "metrics_bootstrap.csv", index=False)
     log("\n聚类 Bootstrap（按公司重抽样，B=1000，95% CI；metrics_bootstrap）:\n", out.to_string(index=False))

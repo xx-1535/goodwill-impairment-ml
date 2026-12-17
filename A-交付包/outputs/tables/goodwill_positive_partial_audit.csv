@@ -1,0 +1,16 @@
+metric,value,note
+modeling_positives_total,5803.0,建模样本正样本总数
+modeling_positive_complete,3023.0,正样本中金额完整（positive_complete）
+modeling_positive_partial,2780.0,正样本中金额部分缺失（positive_partial）
+modeling_positive_partial_rate,0.4791,部分缺失占正样本比例
+partial_pos_amt_sum_median,48944293.18,部分缺失正样本已观察合计中位数
+partial_pos_amt_sum_min,1776.0,部分缺失正样本已观察合计最小值
+partial_pos_n_null_median,2.0,部分缺失正样本缺失条数中位数
+partial_pos_n_null_max,93.0,部分缺失正样本缺失条数最大值
+raw_negative_rows,66.0,原始金额<0 的记录数（可能为冲回/调整）
+raw_negative_abs_sum,1455052280.36,负金额绝对值合计
+raw_positive_sum,1482332055397.29,正金额合计
+negative_abs_to_positive_ratio,0.000982,负金额绝对值/正金额合计
+rule_any_observed_positive_positives,5803.0,主口径（观察合计>0 即正）正样本数
+rule_complete_only_positives,3023.0,严格口径（仅金额完整且合计>0 判正）正样本数
+rule_diff_positives,2780.0,两口径正样本差（= 部分缺失判正数）

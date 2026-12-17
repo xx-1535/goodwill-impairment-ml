@@ -70,17 +70,21 @@ lr_unweighted  1    full  test 3381 1787    0.5285 0.78249 0.80420       0.17515
  lgbm  2023 1713  921    0.5377 0.79293 0.81999       0.17481          0.94152       1.751
 
 聚类 Bootstrap（按公司重抽样，B=1000，95% CI；metrics_bootstrap）:
-    comparison      metric   point  ci_low  ci_high  n_firms  n_boot
-           lr      pr_auc 0.80408 0.78181  0.82557     2066    1000
-           lr         auc 0.78193 0.76367  0.79973     2066    1000
-lr_unweighted      pr_auc 0.80420 0.78187  0.82565     2066    1000
-lr_unweighted         auc 0.78249 0.76403  0.80040     2066    1000
-          xgb      pr_auc 0.81654 0.79587  0.83836     2066    1000
-          xgb         auc 0.79781 0.78088  0.81401     2066    1000
-         lgbm      pr_auc 0.82201 0.80172  0.84325     2066    1000
-         lgbm         auc 0.80050 0.78423  0.81736     2066    1000
-       xgb-lr pr_auc_diff 0.01245 0.00059  0.02508     2066    1000
-       xgb-lr    auc_diff 0.01588 0.00567  0.02602     2066    1000
+    comparison      metric   point   ci_low  ci_high  n_firms  n_boot
+           lr      pr_auc 0.80408  0.78181  0.82557     2066    1000
+           lr         auc 0.78193  0.76367  0.79973     2066    1000
+lr_unweighted      pr_auc 0.80420  0.78187  0.82565     2066    1000
+lr_unweighted         auc 0.78249  0.76403  0.80040     2066    1000
+          xgb      pr_auc 0.81654  0.79587  0.83836     2066    1000
+          xgb         auc 0.79781  0.78088  0.81401     2066    1000
+         lgbm      pr_auc 0.82201  0.80172  0.84325     2066    1000
+         lgbm         auc 0.80050  0.78423  0.81736     2066    1000
+       xgb-lr pr_auc_diff 0.01245  0.00059  0.02508     2066    1000
+       xgb-lr    auc_diff 0.01588  0.00567  0.02602     2066    1000
+      lgbm-lr pr_auc_diff 0.01793  0.00637  0.03008     2066    1000
+      lgbm-lr    auc_diff 0.01857  0.00927  0.02894     2066    1000
+     lgbm-xgb pr_auc_diff 0.00547  0.00004  0.01121     2066    1000
+     lgbm-xgb    auc_diff 0.00269 -0.00258  0.00796     2066    1000
 
 图已保存: C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\outputs\figures
 

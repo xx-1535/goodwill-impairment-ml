@@ -374,6 +374,94 @@ def main():
 
     df = df.sort(["firm_id", "year"])
     smp = df.filter((pl.col("in_sample") == 1) & pl.col("label").is_not_null())
+
+    # ---- 8b. 部分缺失正样本判定审计（终审问题3） ----
+    # 主口径：观察合计>0 即判正（不论金额是否完整）。需审计：建模样本中 positive_complete 与
+    # positive_partial 各多少；部分缺失组若缺失记录全为负，完整合计是否可能翻负（从而误判正）。
+    log("\n[8b] 部分缺失正样本判定审计")
+    pa = []
+    def prec(metric, value, note=""):
+        pa.append({"metric": metric, "value": value, "note": note})
+    n_pos_complete = int(smp.filter(pl.col("label_status") == "positive_complete").height)
+    n_pos_partial = int(smp.filter(pl.col("label_status") == "positive_partial").height)
+    prec("modeling_positives_total", int(smp["label"].sum()), "建模样本正样本总数")
+    prec("modeling_positive_complete", n_pos_complete, "正样本中金额完整（positive_complete）")
+    prec("modeling_positive_partial", n_pos_partial, "正样本中金额部分缺失（positive_partial）")
+    prec("modeling_positive_partial_rate", round(n_pos_partial / max(int(smp["label"].sum()), 1), 4),
+         "部分缺失占正样本比例")
+    # 部分缺失正样本：已观察合计>0，但缺失金额若全为负，完整合计 = 已观察合计 + 缺失负值，可能翻负。
+    # 保守下界：完整合计最坏情形 = amt_sum_observed + (缺失条数 × 最小可能负值)。原始金额无下界说明，
+    # 故用"已观察正合计是否足够大"无法严格保证；改为统计部分缺失正样本的已观察合计分布与缺失条数。
+    pos_partial_rows = smp.filter(pl.col("label_status") == "positive_partial")
+    if pos_partial_rows.height > 0:
+        prec("partial_pos_amt_sum_median", float(pos_partial_rows["amt_sum_observed"].median()),
+             "部分缺失正样本已观察合计中位数")
+        prec("partial_pos_amt_sum_min", float(pos_partial_rows["amt_sum_observed"].min()),
+             "部分缺失正样本已观察合计最小值")
+        prec("partial_pos_n_null_median", float(pos_partial_rows["n_amount_null"].median()),
+             "部分缺失正样本缺失条数中位数")
+        prec("partial_pos_n_null_max", int(pos_partial_rows["n_amount_null"].max()),
+             "部分缺失正样本缺失条数最大值")
+    # 原始金额负数含义核实：66 条负金额记录（冲回/调整），数量少、金额占比小
+    n_neg = int(gf.filter(pl.col("amt") < 0).height)
+    neg_abs = float(gf.filter(pl.col("amt") < 0)["amt"].abs().sum())
+    pos_abs = float(gf.filter(pl.col("amt") > 0)["amt"].sum())
+    prec("raw_negative_rows", n_neg, "原始金额<0 的记录数（可能为冲回/调整）")
+    prec("raw_negative_abs_sum", round(neg_abs, 2), "负金额绝对值合计")
+    prec("raw_positive_sum", round(pos_abs, 2), "正金额合计")
+    prec("negative_abs_to_positive_ratio", round(neg_abs / max(pos_abs, 1e-9), 6), "负金额绝对值/正金额合计")
+    # 两种判定规则敏感性（在标签敏感性表之外，聚焦正样本口径）
+    prec("rule_any_observed_positive_positives", int(smp["label"].sum()),
+         "主口径（观察合计>0 即正）正样本数")
+    # 完整才判正：金额完整且合计>0 才正；部分缺失组即使观察合计>0 也判负（更保守）
+    strict_pos = int(smp.filter(pl.col("label_status") == "positive_complete").height)
+    prec("rule_complete_only_positives", strict_pos,
+         "严格口径（仅金额完整且合计>0 判正）正样本数")
+    prec("rule_diff_positives", int(smp["label"].sum()) - strict_pos,
+         "两口径正样本差（= 部分缺失判正数）")
+    pl.DataFrame(pa).write_csv(OUT_TABLES / "goodwill_positive_partial_audit.csv")
+    log("  部分缺失正样本审计:\n", pl.DataFrame(pa))
+
+    # ---- 8c. 标签可判定 vs 不可判定样本选择偏差对比（终审问题4） ----
+    log("\n[8c] 标签可判定 vs 不可判定样本对比（选择偏差）")
+    pot = smp_potential.with_columns(pl.col("label").is_not_null().cast(pl.Int8).alias("label_determined"))
+    # 派生规模/负债等度量（用报告年度当年值做粗对比）
+    pot = pot.with_columns([
+        pl.col("total_assets").log1p().alias("ln_assets"),
+        safe_div(pl.col("total_liab"), pl.col("total_assets")).alias("lev_cmp"),
+        safe_div(pl.col("goodwill"), pl.col("total_assets")).alias("gw_ta_cmp"),
+    ])
+    cmp_rows = []
+    def cmp_stat(col):
+        det = pot.filter(pl.col("label_determined") == 1)[col]
+        und = pot.filter(pl.col("label_determined") == 0)[col]
+        def _s(s):
+            if s.dtype in (pl.Float64, pl.Float32, pl.Int8, pl.Int32, pl.Int64, pl.Int16):
+                return round(float(s.drop_nulls().mean()), 4)
+            return None
+        return _s(det), _s(und)
+    for c in ["year", "ln_assets", "lev_cmp", "gw_ta_cmp", "audit", "top1_hold", "board_size"]:
+        dm, um = cmp_stat(c)
+        if dm is None:
+            continue
+        cmp_rows.append({"variable": c, "determined_mean": dm, "undetermined_mean": um,
+                         "diff": round(dm - um, 4) if (dm is not None and um is not None) else None})
+    # 治理变量缺失率对比
+    for c in ["audit", "top1_hold", "board_size"]:
+        det_miss = float(pot.filter(pl.col("label_determined") == 1)[c].is_null().mean())
+        und_miss = float(pot.filter(pl.col("label_determined") == 0)[c].is_null().mean())
+        cmp_rows.append({"variable": c + "_miss_rate", "determined_mean": round(det_miss, 4),
+                         "undetermined_mean": round(und_miss, 4),
+                         "diff": round(det_miss - und_miss, 4)})
+    # 年份分布对比
+    for y in range(2016, 2024):
+        det_n = int(pot.filter((pl.col("label_determined") == 1) & (pl.col("year") == y)).height)
+        und_n = int(pot.filter((pl.col("label_determined") == 0) & (pl.col("year") == y)).height)
+        cmp_rows.append({"variable": f"year_{y}_n", "determined_mean": det_n, "undetermined_mean": und_n,
+                         "diff": det_n - und_n})
+    pl.DataFrame(cmp_rows).write_csv(OUT_TABLES / "goodwill_label_selection_bias.csv")
+    log("  选择偏差对比（determined=标签可判定, undetermined=不可判定）:\n", pl.DataFrame(cmp_rows))
+
     # 缺失报告（样本框内）
     miss = []
     for c in smp.columns:

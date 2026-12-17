@@ -19,7 +19,7 @@
 > 主模型按事先规则「val PR-AUC 最高」选为 LightGBM；test 上三模型 PR-AUC 接近（0.804–0.822），未用 test 重新选型。test 随机基线 PR-AUC = 正样本率 0.5285。
 > 超参在有限网格内按 val PR-AUC 选择：LR C∈{0.001,0.01,0.1,1,10}；XGB max_depth∈{2,3,4,5}；LGBM num_leaves∈{7,15,31,63}。
 >
-> **统计稳定性（按公司聚类 Bootstrap，B=1000，95% CI）**：LGBM PR-AUC 0.8220 [0.8017, 0.8433]、AUC 0.8005 [0.7842, 0.8174]；XGB PR-AUC 0.8165 [0.7959, 0.8384]；LR PR-AUC [0.7818, 0.8256]；XGB−LR 的 PR-AUC 差 +0.0125 [+0.0006, +0.0251]、AUC 差 +0.0159 [+0.0057, +0.0260]。详见 `outputs/tables/metrics_bootstrap.csv` 与 `reports/A_结果摘要.md`。
+> **统计稳定性（按公司聚类 Bootstrap，B=1000，95% CI，同一批公司配对重抽样）**：LGBM PR-AUC 0.8220 [0.8017, 0.8433]、AUC 0.8005 [0.7842, 0.8174]；XGB PR-AUC 0.8165 [0.7959, 0.8384]；LR PR-AUC [0.7818, 0.8256]。模型间差值：XGB−LR PR-AUC +0.0125 [+0.0006, +0.0251]、AUC +0.0159 [+0.0057, +0.0260]；LGBM−LR PR-AUC +0.0179 [+0.0064, +0.0301]、AUC +0.0186 [+0.0093, +0.0289]；LGBM−XGB PR-AUC +0.0055 [+0.0000, +0.0112]、AUC +0.0027 [−0.0026, +0.0080]。两个树模型相对 LR 显著，但 LGBM 与 XGB 之间 AUC 差值不显著（含 0）。详见 `outputs/tables/metrics_bootstrap.csv` 与 `reports/A_结果摘要.md`。
 
 **PR 曲线（test，主指标）**
 

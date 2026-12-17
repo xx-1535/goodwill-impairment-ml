@@ -20,7 +20,7 @@
    ├─ README.md               # 总说明：怎么跑、结果在哪
    ├─ requirements.txt        # 依赖版本锁
    ├─ docs/                   # task_brief / data_audit / evidence_map / data_dictionary / handoff_to_BC
-   ├─ scripts/                # 00–07 编号脚本，按顺序可复跑
+   ├─ scripts/                # 00–11 编号脚本，按顺序可复跑
    ├─ data/{raw,interim,processed}/  # raw 随仓库提供；interim/processed 放中间与建模表
    ├─ outputs/{tables,figures,models,predictions}/
    ├─ reports/                # A_结果摘要.md、model_card.md
@@ -29,7 +29,7 @@
 ```
 
 - **队友的 `数据/clean_panel.py` 与 `数据/panel_clean.csv` 原样保留，不修改、不删除**；需要对照时只读引用。改动/删除任何他人文件前必须先问用户。
-- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读，已随仓库提供（clone 后可直接复现 01–07）。
+- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读，已随仓库提供（clone 后可直接复现 01–11，含标签金额审计、VAM/LGBM/未核实样本敏感性）。
 - Git：仓库根在 `小组论文/`，每完成一步 `git commit`（消息写清 step 内容）；最终 `git push` 到 https://github.com/xx-1535/goodwill-impairment-ml 。
 
 ## 2. 数据口径与已确认决策（硬性）

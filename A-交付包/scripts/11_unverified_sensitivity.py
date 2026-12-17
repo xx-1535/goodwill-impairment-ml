@@ -168,6 +168,15 @@ def main():
         log(f"  {m}: 主样本 {main_test:.5f} → 核实样本 {ver_test:.5f} (差 {ver_test - main_test:+.5f})")
     pd.DataFrame(cmp).to_csv(OUT_TABLES / "metrics_unverified_sensitivity_compare.csv", index=False)
 
+    # 排序变化说明：主样本与严格核实样本下，两种树模型的相对排序可能反转，须如实报告
+    def _rank(df, m):
+        return df[df["model"] == m].iloc[0]["test_pr_auc"]
+    main_order = sorted(["lr", "xgb", "lgbm"], key=lambda m: -float(main[(main["model"] == m) & (main["split"] == "test")]["pr_auc"].iloc[0]))
+    ver_order = sorted(["lr", "xgb", "lgbm"], key=lambda m: -float(res[(res["model"] == m) & (res["split"] == "test")]["pr_auc"].iloc[0]))
+    log(f"  主样本 test PR-AUC 排序: {' > '.join(main_order)}")
+    log(f"  核实样本 test PR-AUC 排序: {' > '.join(ver_order)}")
+    log(f"  排序是否一致: {main_order == ver_order}（若不一致，说明树模型间相对排序对未核实样本敏感）")
+
     log(f"\n产出: outputs/tables/metrics_unverified_sensitivity.csv")
     (LOGS / "11_unverified_sensitivity.log").write_text("\n".join(LOG), encoding="utf-8")
 

@@ -50,6 +50,17 @@ def main():
     amt_map = dict(zip(gw_amt["metric"].cast(pl.String).to_list(), gw_amt["value"].to_list()))
     check(float(amt_map["raw_amount_null_rate"]) > 0.5, "原始金额字段空值率 > 50%（存在大量缺失，须专项处理）")
     check(int(float(amt_map["groups_amount_all_null"])) > 0, "存在金额全空的公司-年度组（不能未经验证当 0）")
+    # 部分缺失正样本审计：主口径正样本含部分缺失组，负数占比应极低
+    pp = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_positive_partial_audit.csv")
+    pp_map = dict(zip(pp["metric"].cast(pl.String).to_list(), pp["value"].to_list()))
+    check(int(float(pp_map["modeling_positives_total"])) == 5803, "正样本总数 5803（部分缺失审计）")
+    check(int(float(pp_map["modeling_positive_complete"])) + int(float(pp_map["modeling_positive_partial"])) == 5803,
+          "正样本 = complete + partial（3023 + 2780）")
+    check(float(pp_map["negative_abs_to_positive_ratio"]) < 0.01, "负金额占比 < 1%（冲回调整可忽略）")
+    # 选择偏差对比表存在且含关键变量
+    sb = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_selection_bias.csv")
+    sb_vars = set(sb["variable"].to_list())
+    check({"ln_assets", "lev_cmp", "year_2023_n"}.issubset(sb_vars), "选择偏差对比表含规模/负债率/年份分布")
 
     print("== 3. 无泄漏：特征命名只含 t-1 / t-2 后缀 ==")
     feat1 = [c for c in f1.columns if c not in ("firm_id", "year", "label")]

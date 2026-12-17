@@ -14,5 +14,8 @@ scale_pos_weight=1.230
   lr: 主样本 0.80408 → 核实样本 0.79246 (差 -0.01162)
   xgb: 主样本 0.81654 → 核实样本 0.82011 (差 +0.00357)
   lgbm: 主样本 0.82201 → 核实样本 0.81347 (差 -0.00854)
+  主样本 test PR-AUC 排序: lgbm > xgb > lr
+  核实样本 test PR-AUC 排序: xgb > lgbm > lr
+  排序是否一致: False（若不一致，说明树模型间相对排序对未核实样本敏感）
 
 产出: outputs/tables/metrics_unverified_sensitivity.csv

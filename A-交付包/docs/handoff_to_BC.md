@@ -36,6 +36,8 @@
 | 敏感性（剔除 vam_completion） | `outputs/tables/metrics_sensitivity_vam.csv` |
 | 未核实样本敏感性 | `outputs/tables/metrics_unverified_sensitivity.csv` |
 | 标签金额缺失审计 | `outputs/tables/goodwill_label_amount_audit.csv`、`goodwill_label_sensitivity.csv` |
+| 部分缺失正样本审计 | `outputs/tables/goodwill_positive_partial_audit.csv` |
+| 标签选择偏差对比 | `outputs/tables/goodwill_label_selection_bias.csv` |
 | 不加权 LR 系数（经济解释） | `outputs/tables/coef_lr_unweighted.csv` |
 | 第一大股东去重审计 | `outputs/tables/top1_dedup_audit.csv` |
 | LR 系数 | `outputs/tables/coef_lr.csv` |
