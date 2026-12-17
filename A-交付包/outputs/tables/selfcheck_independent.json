@@ -1,0 +1,49 @@
+{
+  "n_pass": 7,
+  "n_total": 7,
+  "all_pass": true,
+  "checks": [
+    {
+      "id": "C1",
+      "check": "原始商誉表独立重算（typrep=1, Category=2, 本期增加合计>0）",
+      "status": "PASS",
+      "detail": "商誉事件公司-年 12980，正事件 6315（期望 6315）"
+    },
+    {
+      "id": "C2",
+      "check": "样本框独立重算（年初商誉>0, gap==1, 2016–2023）",
+      "status": "PASS",
+      "detail": "独立重算 16362 行 / 正样本 5803；落盘 panel_sample 16362 行 / 正样本 5803；键集合完全一致=True"
+    },
+    {
+      "id": "C3",
+      "check": "随机抽 3 个正样本回原始商誉表核对",
+      "status": "PASS",
+      "detail": "(300645,2022)→原始表5行/Category=2/本期增加合计=4,830,056/label=1；(000890,2018)→原始表2行/Category=2/本期增加合计=494,331,991/label=1；(600571,2018)→原始表5行/Category=2/本期增加合计=102,080,678/label=1"
+    },
+    {
+      "id": "C4",
+      "check": "特征时点：命名后缀 + roa_t1/gw_ta_t1 逐行等于 t-1 + 3 年滚动=t-1..t-3 均值",
+      "status": "PASS",
+      "detail": "t1 数值特征 40 个全带 _t1；t2 40 个全带 _t2；roa_t1 最大差 0.00e+00；gw_ta_t1 最大差 0.00e+00；3yr 核对 12194 行最大差 4.44e-16"
+    },
+    {
+      "id": "C5",
+      "check": "缩尾/标准化参数仅训练年拟合（独立重算比对）",
+      "status": "PASS",
+      "detail": "40 特征重算：lo 最大差 0.0e+00，hi 0.0e+00，median 0.0e+00，mean 3.6e-15，std 1.8e-15；若用全样本分位，25 个特征下界会不同（证明不是全样本拟合）"
+    },
+    {
+      "id": "C6",
+      "check": "切分：train 2016–2020 / val 2021 / test 2022–2023，计数一致",
+      "status": "PASS",
+      "detail": "test: n=4786, pos=1787, 2022–2023; train: n=9368, pos=3277, 2016–2020; val: n=2208, pos=739, 2021–2021"
+    },
+    {
+      "id": "C7",
+      "check": "指标独立重算（逐样本预测 → AUC/PR-AUC/Recall@Top10%）",
+      "status": "PASS",
+      "detail": "lr/val: AUC 0.6936 vs 0.6936, PR-AUC 0.5007 vs 0.5007；lr/test: AUC 0.6923 vs 0.6923, PR-AUC 0.5422 vs 0.5422；xgb/val: AUC 0.7083 vs 0.7083, PR-AUC 0.5268 vs 0.5268；xgb/test: AUC 0.6983 vs 0.6983, PR-AUC 0.5404 vs 0.5404；lgbm/val: AUC 0.7017 vs 0.7017, PR-AUC 0.5150 vs 0.5150；lgbm/test: AUC 0.6828 vs 0.6828, PR-AUC 0.5268 vs 0.5268"
+    }
+  ]
+}
