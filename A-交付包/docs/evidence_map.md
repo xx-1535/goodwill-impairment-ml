@@ -68,7 +68,7 @@
 | 12 标签覆盖率核查 | `12_label_coverage_check.py` | `label_coverage_by_year.csv`、`label_positive_amount_distribution.csv` |
 | 13 时间衰减共同样本对照 | `13_decay_common_sample.py` | `metrics_decay_common_sample.csv` |
 | 14 Top-K Recall 扩展 | `14_recall_topk_extended.py` | `metrics_topk_extended.csv` |
-| 15 行业特征工程 | `15_industry_features.py` | `industry_t1_features.parquet`、`features_t1_ind_{tree,lr}.parquet`、`industry_match_audit.csv`、`preprocess_params_t1_ind.csv` |
-| 16 含行业特征训练与评估 | `16_train_eval_industry.py` | `metrics_industry_main.csv`、`metrics_industry_bootstrap.csv`、`feature_importance_lgbm_ind.csv` |
+| 15 行业特征工程 | `15_industry_features.py`（可选参数 `3` = 大类粒度，产出 `_cls3` 文件） | `industry_t1_features.parquet`、`features_t1_ind_{tree,lr}.parquet`、`industry_match_audit.csv`、`preprocess_params_t1_ind.csv`（大类对照：同名 `_cls3` 文件） |
+| 16 含行业特征训练与评估 | `16_train_eval_industry.py`（参数 `cls3` = 大类粒度） | `metrics_industry_main.csv`、`metrics_industry_bootstrap.csv`、`feature_importance_lgbm_ind.csv`（大类：`*_cls3.csv`） |
 | 17 滚动起点检验 | `17_walkforward.py` | `metrics_walkforward.csv`、`walkforward_preprocess_params.csv` |
 | 18 概率校准 | `18_calibration.py` | `metrics_calibration.csv`、`calibration_reliability.csv`、`figures/calibration_curve.png` |

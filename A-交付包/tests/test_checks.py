@@ -183,6 +183,15 @@ def main():
     check((platt["delta_pr_auc"].abs() < 1e-9).all(), "Platt 校准 PR-AUC 零变化（严格单调）")
     check((mc["brier"].between(0, 1)).all() and (mc["ece"].between(0, 1)).all(), "Brier/ECE 在 [0,1]")
     check((ROOT / "outputs" / "predictions" / "lgbm_fullind_t1_test.parquet").exists(), "含行业 LGBM test 预测文件存在")
+    # 9.1b 大类粒度对照（_cls3）：结构完整 + AUC 增量方向（CI 下限 > 0 的为显著）
+    mic = pd.read_csv(ROOT / "outputs" / "tables" / "metrics_industry_main_cls3.csv")
+    ibc = pd.read_csv(ROOT / "outputs" / "tables" / "metrics_industry_bootstrap_cls3.csv")
+    check(mic.shape[0] == 12 and ibc.shape[0] == 6, f"大类粒度对照表完整（main {mic.shape[0]} 行 / bootstrap {ibc.shape[0]} 行）")
+    auc_c = ibc[ibc["metric"] == "auc_diff"].set_index("comparison")
+    check((auc_c["point"] > 0).all(), "大类粒度 AUC 增量三模型均为正")
+    check(auc_c.loc["lr_ind_minus_full", "ci_low"] > 0 and auc_c.loc["xgb_ind_minus_full", "ci_low"] > 0,
+          "大类粒度 AUC 增量对 LR/XGB 显著（CI 下限 > 0）")
+    check((ROOT / "outputs" / "predictions" / "lgbm_fullind_cls3_t1_test.parquet").exists(), "大类粒度 LGBM test 预测文件存在")
 
     print("\nRESULT:", "ALL PASS" if not FAIL else f"{len(FAIL)} FAILED")
     sys.exit(0 if not FAIL else 1)

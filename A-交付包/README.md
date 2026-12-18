@@ -67,7 +67,7 @@
 
 ### 补充检验（scripts 15–18）
 
-> **行业特征（15/16）**：从 CSMAR 行业分类表（证监会 2012 版，P0207）按 `ImplementDate ≤ 当年 1 月 1 日` 时点对齐行业门类（匹配率 98.0%，无记录仅 6 家），构造 3 个 t−1 行业特征：行业门类 t−1 年减值率、行业 ≤t−2 年合并减值率（更保守版）、公司商誉/总资产相对行业中位数。沿用已选超参重训后 test PR-AUC 增量：LR −0.0014、XGB −0.0042、LGBM −0.0032，**配对聚类 Bootstrap CI 全部含 0 → 门类粒度行业减值率特征无显著增量**（`metrics_industry_main.csv`、`metrics_industry_bootstrap.csv`、`industry_match_audit.csv`）。可能原因是门类过粗（制造业 C 占约 2/3）且信息已被商誉规模类特征吸收。
+> **行业特征（15/16）**：从 CSMAR 行业分类表（证监会 2012 版，P0207）按 `ImplementDate ≤ 当年 1 月 1 日` 时点对齐行业（匹配率 98.0%，无记录仅 6 家），构造 3 个 t−1 行业特征：行业 t−1 年减值率、行业 ≤t−2 年合并减值率（更保守版）、公司商誉/总资产相对行业中位数。**门类粒度（首字母，默认主交付）无显著增量**：test PR-AUC 增量 LR −0.0014、XGB −0.0042、LGBM −0.0032，配对聚类 Bootstrap CI 全部含 0（`metrics_industry_main.csv`、`metrics_industry_bootstrap.csv`、`industry_match_audit.csv`）——门类过粗（制造业 C 占约 2/3）。**大类粒度对照（`python scripts/15_industry_features.py 3` + `python scripts/16_train_eval_industry.py cls3`，代码如 C39，593 个行业-年度单元）方向转正**：AUC 增量 LR +0.0072 [+0.0018, +0.0133]、XGB +0.0080 [+0.0015, +0.0150]（显著）、LGBM +0.0020（含 0）；PR-AUC 增量 LR +0.0046、XGB +0.0021、LGBM +0.0014（CI 均含 0）；val 上 LGBM 0.8398→0.8452、XGB 0.8395→0.8423（`metrics_industry_main_cls3.csv`、`metrics_industry_bootstrap_cls3.csv`）。**结论：行业特征在更细的行业大类层面有边际信号（AUC 显著小幅提升），但 PR-AUC 增量仍不显著；写作表述"行业特征在大类层面提供小幅区分度增量，门类层面被已有商誉规模特征吸收"**。
 >
 > **滚动起点检验（17）**：新切分 train 2016–2019 / val 2020 / **test 2021**（2021 从未参与选型/早停），缩尾/标准化在新训练年重新拟合。test 2021 PR-AUC：LGBM 0.8007 > XGB 0.7931 > LR 0.7693——**模型排序与主结果（2022–2023）完全一致，量级持平**，跨期稳定性成立（`metrics_walkforward.csv`）。
 >
@@ -176,6 +176,7 @@ python -m venv .venv
 | label_coverage_by_year.csv / label_positive_amount_distribution.csv | 标签按年覆盖率与正样本金额分布（`scripts/12`） |
 | industry_match_audit.csv / preprocess_params_t1_ind.csv | 行业归属匹配审计（按年匹配/兜底/缺失）+ 含行业特征的训练年预处理参数（`scripts/15`） |
 | metrics_industry_main.csv / metrics_industry_bootstrap.csv / feature_importance_lgbm_ind.csv | 含行业特征 vs 原全量（三模型）+ 配对聚类 Bootstrap 增量 CI + 含行业 LGBM 重要性（`scripts/16`） |
+| metrics_industry_main_cls3.csv / metrics_industry_bootstrap_cls3.csv / industry_match_audit_cls3.csv | 大类粒度（C39 级）行业特征对照：主指标/增量 Bootstrap/匹配审计（`scripts/15 3` + `16 cls3`） |
 | metrics_walkforward.csv / walkforward_preprocess_params.csv | 滚动起点检验（train 16–19 / val 20 / test 21）vs 主结果 + 新训练年预处理参数（`scripts/17`） |
 | metrics_calibration.csv / calibration_reliability.csv | 概率校准前后 Brier/ECE/PR-AUC（raw / Platt / isotonic）+ 分箱可靠性数据（`scripts/18`） |
 | selfcheck_independent.json | 独立自检结果 |

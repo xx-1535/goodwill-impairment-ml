@@ -38,7 +38,10 @@ from _config import (RAW, DATA_INTERIM, DATA_PROCESSED, OUT_TABLES, LOGS,
 
 IND_FILE = RAW / "上市公司行业分类表" / "STK_INDUSTRYCLASS.xlsx"
 IND_STD = "P0207"          # 证监会行业分类2012年版
-TOP_K = 1                  # 行业代码取门类（首字母）
+# 粒度：1=门类（首字母，如 C，默认主交付）；3=大类（门类字母+2位数字，如 C39），
+# 运行 `python 15_industry_features.py 3` 作粒度对照（大类级）
+TOP_K = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+SUFFIX = "" if TOP_K == 1 else f"_cls{TOP_K}"
 
 LOG = []
 
@@ -107,7 +110,7 @@ def build_industry_features():
                 pl.len().alias("n_firms"),
                 pl.col("label").sum().alias("n_pos"),
             ]).with_columns((pl.col("n_pos") / pl.col("n_firms")).alias("rate")))
-    log(f"\n行业(门类)-年度单元数 {cell.shape[0]}，单元公司数中位数 "
+    log(f"\n行业-年度单元数 {cell.shape[0]}，单元公司数中位数 "
         f"{cell['n_firms'].median():.0f}，最小 {cell['n_firms'].min()}，最大 {cell['n_firms'].max()}")
 
     # t−1 当年率：cell 平移一年
@@ -152,7 +155,7 @@ def build_industry_features():
     for c in ("ind_impair_rate_t1", "ind_impair_rate_t1_hist", "gw_vs_ind_t1"):
         n_na = out[c].null_count()
         log(f"{c}: 缺失 {n_na} ({n_na / out.shape[0]:.2%})")
-    out.write_parquet(DATA_PROCESSED / "industry_t1_features.parquet")
+    out.write_parquet(DATA_PROCESSED / f"industry_t1_features{SUFFIX}.parquet")
     return out
 
 
@@ -193,7 +196,7 @@ def preprocess_augmented(ind):
                        "train_mean": mu, "train_std": sd,
                        "n_null_train": int(train[c].null_count()),
                        "n_null_all": int(df[c].null_count())})
-    pl.DataFrame(params).write_csv(OUT_TABLES / "preprocess_params_t1_ind.csv")
+    pl.DataFrame(params).write_csv(OUT_TABLES / f"preprocess_params_t1_ind{SUFFIX}.csv")
 
     clip_exprs = [pl.col(p["feature"]).clip(p["winsor_lo"], p["winsor_hi"]).alias(p["feature"])
                   for p in params if p["winsor_lo"] is not None]
@@ -201,15 +204,15 @@ def preprocess_augmented(ind):
 
     keep_meta = ["firm_id", "year", "label", "split"]
     tree_out = df.select(keep_meta + feat_cols + ind_all)
-    tree_out.write_parquet(DATA_PROCESSED / "features_t1_ind_tree.parquet")
-    log(f"树模型输入: features_t1_ind_tree.parquet（{tree_out.shape[0]} × {tree_out.shape[1]}）")
+    tree_out.write_parquet(DATA_PROCESSED / f"features_t1_ind_tree{SUFFIX}.parquet")
+    log(f"树模型输入: features_t1_ind_tree{SUFFIX}.parquet（{tree_out.shape[0]} × {tree_out.shape[1]}）")
 
     lr_exprs = [(((pl.col(p["feature"]).fill_null(p["train_median"]) - p["train_mean"]) / p["train_std"])
                  ).alias(p["feature"]) for p in params]
     lr = df.with_columns(list(lr_exprs)).select(keep_meta + feat_cols + ind_all)
     assert lr.select(feat_cols).null_count().to_series().sum() == 0, "LR 输入仍有缺失"
-    lr.write_parquet(DATA_PROCESSED / "features_t1_ind_lr.parquet")
-    log(f"LR 输入: features_t1_ind_lr.parquet（{lr.shape[0]} × {lr.shape[1]}）")
+    lr.write_parquet(DATA_PROCESSED / f"features_t1_ind_lr{SUFFIX}.parquet")
+    log(f"LR 输入: features_t1_ind_lr{SUFFIX}.parquet（{lr.shape[0]} × {lr.shape[1]}）")
 
 
 def audit(ind):
@@ -229,19 +232,19 @@ def audit(ind):
             "na_gw_vs_ind_t1": int(g["gw_vs_ind_t1"].null_count()),
         })
     a = pl.DataFrame(rows).sort("year")
-    a.write_csv(OUT_TABLES / "industry_match_audit.csv")
+    a.write_csv(OUT_TABLES / f"industry_match_audit{SUFFIX}.csv")
     log("\n行业匹配审计（industry_match_audit）:\n", a)
     return a
 
 
 def main():
     log("=" * 70)
-    log("15 行业特征工程（证监会2012版门类，t−1 对齐）")
+    log(f"15 行业特征工程（证监会2012版，粒度 TOP_K={TOP_K}，t−1 对齐）")
     log("=" * 70)
     ind = build_industry_features()
     audit(ind)
     preprocess_augmented(ind)
-    (LOGS / "15_industry_features.log").write_text("\n".join(LOG), encoding="utf-8")
+    (LOGS / f"15_industry_features{SUFFIX}.log").write_text("\n".join(LOG), encoding="utf-8")
 
 
 if __name__ == "__main__":

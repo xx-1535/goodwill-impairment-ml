@@ -14,9 +14,9 @@
 参考：scripts/05_train_models.py、06_evaluate.py 的聚类 Bootstrap 约定
 产出：
   - outputs/predictions/{lr,xgb,lgbm}_fullind_t1_{val,test}.parquet
-  - outputs/tables/metrics_industry_main.csv、metrics_industry_bootstrap.csv
-  - outputs/tables/feature_importance_lgbm_ind.csv
-  - logs/16_train_eval_industry.log
+  - outputs/tables/metrics_industry_main{SUFFIX}.csv、metrics_industry_bootstrap{SUFFIX}.csv
+  - outputs/tables/feature_importance_lgbm_ind{SUFFIX}.csv
+  - logs/16_train_eval_industry{SUFFIX}.log
 """
 import sys
 import json
@@ -31,6 +31,11 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _config import DATA_PROCESSED, OUT_TABLES, OUT_PRED, LOGS, SEED  # noqa: E402
+
+# 可选参数：粒度标签（如 `python 16_train_eval_industry.py cls2` 跑大类粒度对照；
+# 无参数 = 主交付的门类粒度，行为与之前完全一致）
+TAG = sys.argv[1] if len(sys.argv) > 1 else ""
+SUFFIX = f"_{TAG}" if TAG else ""
 
 warnings.filterwarnings("ignore")
 LOG = []
@@ -69,8 +74,8 @@ def main():
     log("=" * 70)
     P = chosen_params()
 
-    df_tree = pl.read_parquet(DATA_PROCESSED / "features_t1_ind_tree.parquet").to_pandas()
-    df_lr = pl.read_parquet(DATA_PROCESSED / "features_t1_ind_lr.parquet").to_pandas()
+    df_tree = pl.read_parquet(DATA_PROCESSED / f"features_t1_ind_tree{SUFFIX}.parquet").to_pandas()
+    df_lr = pl.read_parquet(DATA_PROCESSED / f"features_t1_ind_lr{SUFFIX}.parquet").to_pandas()
     meta = {"firm_id", "year", "label", "split"}
 
     def cols_of(df):
@@ -101,8 +106,8 @@ def main():
         new_pred[f"lr_{sname}"] = (mp, yp, p)
         r = {"model": "lr", "variant": "fullind", "split": sname, "n": len(yp), "pos": int(yp.sum())}
         r.update(metrics(yp, p)); rows.append(r)
-    m05.save_preds(mte_l, yte_l, new_pred["lr_test"][2], OUT_PRED / "lr_fullind_t1_test.parquet")
-    m05.save_preds(mva_l, yva_l, new_pred["lr_val"][2], OUT_PRED / "lr_fullind_t1_val.parquet")
+    m05.save_preds(mte_l, yte_l, new_pred["lr_test"][2], OUT_PRED / f"lr_fullind{SUFFIX}_t1_test.parquet")
+    m05.save_preds(mva_l, yva_l, new_pred["lr_val"][2], OUT_PRED / f"lr_fullind{SUFFIX}_t1_val.parquet")
 
     # XGB
     clf_x, prm_x = m05.fit_xgb(Xtr, ytr, Xva, yva, max_depth=P["xgb"]["max_depth"], spw=spw)
@@ -112,8 +117,8 @@ def main():
         r = {"model": "xgb", "variant": "fullind", "split": sname, "n": len(yp), "pos": int(yp.sum()),
              "best_iter": prm_x["n_estimators"]}
         r.update(metrics(yp, p)); rows.append(r)
-    m05.save_preds(mte, yte, new_pred["xgb_test"][2], OUT_PRED / "xgb_fullind_t1_test.parquet")
-    m05.save_preds(mva, yva, new_pred["xgb_val"][2], OUT_PRED / "xgb_fullind_t1_val.parquet")
+    m05.save_preds(mte, yte, new_pred["xgb_test"][2], OUT_PRED / f"xgb_fullind{SUFFIX}_t1_test.parquet")
+    m05.save_preds(mva, yva, new_pred["xgb_val"][2], OUT_PRED / f"xgb_fullind{SUFFIX}_t1_val.parquet")
 
     # LGBM
     clf_l, prm_l = m05.fit_lgbm(Xtr, ytr, Xva, yva, num_leaves=P["lgbm"]["num_leaves"], spw=spw)
@@ -123,11 +128,11 @@ def main():
         r = {"model": "lgbm", "variant": "fullind", "split": sname, "n": len(yp), "pos": int(yp.sum()),
              "best_iter": prm_l["n_estimators"]}
         r.update(metrics(yp, p)); rows.append(r)
-    m05.save_preds(mte, yte, new_pred["lgbm_test"][2], OUT_PRED / "lgbm_fullind_t1_test.parquet")
-    m05.save_preds(mva, yva, new_pred["lgbm_val"][2], OUT_PRED / "lgbm_fullind_t1_val.parquet")
+    m05.save_preds(mte, yte, new_pred["lgbm_test"][2], OUT_PRED / f"lgbm_fullind{SUFFIX}_t1_test.parquet")
+    m05.save_preds(mva, yva, new_pred["lgbm_val"][2], OUT_PRED / f"lgbm_fullind{SUFFIX}_t1_val.parquet")
 
     imp = pd.DataFrame({"feature": ct, "importance": clf_l.booster_.feature_importance(importance_type="gain")})
-    imp.sort_values("importance", ascending=False).to_csv(OUT_TABLES / "feature_importance_lgbm_ind.csv", index=False)
+    imp.sort_values("importance", ascending=False).to_csv(OUT_TABLES / f"feature_importance_lgbm_ind{SUFFIX}.csv", index=False)
 
     # ---- 与原全量（无行业）并表 ----
     old_rows = []
@@ -138,7 +143,7 @@ def main():
             r.update(metrics(d["label"].values.astype(int), d["prob"].values.astype(float)))
             old_rows.append(r)
     main_df = pd.DataFrame(rows + old_rows)
-    main_df.to_csv(OUT_TABLES / "metrics_industry_main.csv", index=False)
+    main_df.to_csv(OUT_TABLES / f"metrics_industry_main{SUFFIX}.csv", index=False)
     log("\n含行业 vs 原全量（metrics_industry_main）:\n",
         main_df.sort_values(["model", "split"]).to_string(index=False))
 
@@ -179,7 +184,7 @@ def main():
                          "ci_high": round(float(np.quantile(arr, 0.975)), 5),
                          "n_firms": int(len(uniq)), "n_boot": int(len(arr))})
     bout = pd.DataFrame(brow)
-    bout.to_csv(OUT_TABLES / "metrics_industry_bootstrap.csv", index=False)
+    bout.to_csv(OUT_TABLES / f"metrics_industry_bootstrap{SUFFIX}.csv", index=False)
     log("\n行业特征增量（配对聚类 Bootstrap，B=1000，test；metrics_industry_bootstrap）:\n", bout.to_string(index=False))
 
     (LOGS / "16_train_eval_industry.log").write_text("\n".join(LOG), encoding="utf-8")
