@@ -6,7 +6,7 @@
 
 | 方法 | 做法（一句话） | 实现脚本 |
 |---|---|---|
-| 读表与类型控制 | 股票代码按字符串 6 位读入（防前导零丢失）；数值由下游显式转 Float64 | 01–11、`_io_utils.py` |
+| 读表与类型控制 | 股票代码按字符串 6 位读入（防前导零丢失）；数值由下游显式转 Float64 | 01–14、`_io_utils.py` |
 | 数据体检 | 逐表核对行数、完整重复、业务键唯一性、缺失、日期口径与筛选后行数；重复组内第一大股东持股一致性（含空/非空混合）核验并输出 `top1_dedup_audit.csv`；构建脚本去重前加断言 | 01, 02 |
 | 缺失处理 | 区分「无记录 / 未披露 / 算不出」；不把未披露当 0；缺失保留；对全部 38 个特征统一生成缺失指示列（结构固定） | 01–04 |
 | 标签口径（合计行专项） | 原始金额空值率 59.6%、CSMAR 未说明空值=0、明细含父子重复 → 主口径只用合计行：正=合计>0；负=合计≤0 或无记录；合计行为空 → 剔除（不猜 0、不重复汇总） | 02 |
@@ -31,6 +31,9 @@
 | 公告日时点校验 | 读定期报告年报公告日，按决策日（t 年 12 月 31 日）校验特征所用年报是否已披露（保守排除同日）且标签年度年报尚未披露；未匹配标记不删除 | 09 |
 | 学习率敏感性 | 同一 LGBM 结构下 learning_rate 0.03 vs 0.05 对照（早停 50），比较最佳迭代与 val/test PR-AUC | 10 |
 | 未核实样本敏感性 | 剔除 t-1 公告日未匹配样本后，用与主模型一致的输入（树模型保留缺失+指示、LR 填补标准化+指示）重新切分 + 重新拟合预处理 + 用已选超参重训，比较 val/test 指标 | 11 |
+| 标签覆盖率/金额分布核查 | 按年统计商誉表记录覆盖率、合计行为空占比、无记录占比与可判定正样本率；统计正样本金额 / 年初商誉的分位与小额占比 | 12 |
+| 时间衰减共同样本对照 | 训练年限定 2018–2020（剔除 t−2 特征不可得的 2016/2017），沿用已选超参重训 t−1/t−2 模型，比较 val/test PR-AUC | 13 |
+| Top-K Recall 扩展 | 读已落盘预测，计算 Top 5%/10%/20%/30%/50% 的 recall/precision 与理论上限 min(1, k/正样本数) | 14 |
 | SHAP（成员 B 负责） | 导出测试集特征矩阵与训练集背景样本，供 SHAP 计算 | 07 |
 | 文本特征（成员 B 负责） | 词典法 / 零样本 BERT 文本风险特征，按 `(firm_id, year)` merge 接入 | — |
 
@@ -60,3 +63,6 @@
 | 9 公告日校验 | `09_announce_date_check.py` | `announce_date_audit.csv`、`panel_announce_dates.parquet` |
 | 10 学习率敏感性 | `10_lgbm_lr_sensitivity.py` | `metrics_lgbm_lr_sensitivity.csv` |
 | 11 未核实样本敏感性 | `11_unverified_sensitivity.py` | `metrics_unverified_sensitivity.csv` |
+| 12 标签覆盖率核查 | `12_label_coverage_check.py` | `label_coverage_by_year.csv`、`label_positive_amount_distribution.csv` |
+| 13 时间衰减共同样本对照 | `13_decay_common_sample.py` | `metrics_decay_common_sample.csv` |
+| 14 Top-K Recall 扩展 | `14_recall_topk_extended.py` | `metrics_topk_extended.csv` |

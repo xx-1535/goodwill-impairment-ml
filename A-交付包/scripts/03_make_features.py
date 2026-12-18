@@ -105,7 +105,7 @@ def build_lag_table(df, k):
 
 def main():
     log("=" * 70)
-    log("03 特征工程：时点对齐（t-1 / t-2，3 年滚动 = 先 shift 再 rolling）")
+    log("03 特征工程：时点对齐（t-1 / t-2，3 年滚动 = 先 rolling(3, min_samples=3) 再 shift(k)）")
     log("=" * 70)
 
     base = pl.read_parquet(DATA_INTERIM / "panel_base.parquet").sort(["firm_id", "year"])

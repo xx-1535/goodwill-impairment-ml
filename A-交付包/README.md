@@ -17,7 +17,9 @@
 | LR + SMOTE（敏感性对照） | 0.7740 | 0.8014 | 0.7776 | 0.1752 | 1.754 |
 
 > 主模型按事先规则「val PR-AUC 最高」选为 LightGBM；test 上三模型 PR-AUC 接近（0.803–0.819），未用 test 重新选型。test 随机基线 PR-AUC = 正样本率 0.5281。
-> 超参在有限网格内按 val PR-AUC 选择：LR C∈{0.001,0.01,0.1,1,10,100}；XGB max_depth∈{2,3,4,5,6}；LGBM num_leaves∈{7,15,31,63,127}；最大树数 1000、早停 50。
+> 超参在有限网格内按 val PR-AUC 选择：LR C∈{0.001,0.01,0.1,1,10,100}；XGB max_depth∈{2,3,4,5,6}；LGBM num_leaves∈{7,15,31,63,127}；最大树数 1000、早停 50。其中 XGB 的 max_depth=6 与 LR（不加权）的 C=100 落在网格上界（XGB 的 val 表现可能被低估；LGBM−XGB 差异不显著，主结论不受影响）。
+> **验证集复用提示**：2021 验证集同时用于树模型早停、超参选择与 val 指标报告，故 val PR-AUC 偏乐观（尤其树模型）；模型比较与结论以未参与任何选择的 test（2022–2023）为准（val 领先约 6.5pp → test 约 1.6pp）。
+> **Recall@Top10% 上限**：test 正样本率 52.81% 时 Top10%（338 个公司-年）最多覆盖 338/1787 = 18.91% 的正样本，主模型 17.96% 已达上限 95%；多 K 值对照见 `outputs/tables/metrics_topk_extended.csv`。
 >
 > **统计稳定性（按公司聚类 Bootstrap，B=1000，95% CI，同一批公司配对重抽样）**：LGBM PR-AUC 0.8188 [0.7971, 0.8390]、AUC 0.7971 [0.7800, 0.8141]；XGB PR-AUC 0.8160 [0.7945, 0.8361]；LR PR-AUC 0.8026 [0.7800, 0.8245]。模型间差值：LGBM−LR PR-AUC +0.0163 [+0.0040, +0.0276]、AUC +0.0158 [+0.0043, +0.0262]（显著）；XGB−LR PR-AUC +0.0135 [−0.0011, +0.0275]、AUC +0.0115 [−0.0013, +0.0234]（下限 ≈0）；LGBM−XGB PR-AUC +0.0028 [−0.0030, +0.0085]、AUC +0.0043 [−0.0011, +0.0096]（含 0，不显著）。树模型整体优于线性基线，但 LGBM 与 XGB 之间无统计上显著差异。详见 `outputs/tables/metrics_bootstrap.csv` 与 `reports/A_结果摘要.md`。
 
@@ -58,12 +60,16 @@
 > **LGBM 学习率敏感性**（0.03 vs 0.05）：最佳迭代 512 vs 364；val PR-AUC 0.8378 vs 0.8398、test PR-AUC 0.8192 vs 0.8188 → 表现几乎一致，主设定 0.05（事先固定）不变（`metrics_lgbm_lr_sensitivity.csv`）。
 >
 > **未核实样本敏感性**（剔除 t-1 公告日未核实 182 条后重训，模型输入与主模型一致）：test PR-AUC 变化 LR +0.0010、XGB −0.0008、LGBM −0.0053；LightGBM 与 XGBoost 排序反转（XGB 反超），主模型选择对未核实样本敏感（`metrics_unverified_sensitivity.csv`）。
+>
+> **时间衰减共同样本对照**（train 仅 2018–2020，剔除 t−2 不可得的 2016/2017 后重训）：test PR-AUC t−1/t−2 = LR 0.8028/0.7931、XGB 0.8124/0.8051、LGBM 0.8210/0.8030 → t−2 仍低于 t−1（低 0.7–1.8pp），衰减结论不是训练年历史数据可得性造成的（`metrics_decay_common_sample.csv`）。
+>
+> **标签覆盖率/金额分布核查**：商誉表记录覆盖率 2016 年 39.6% → 2023 年 68.4%；2018 年正样本率跳升（33.1%→52.6%）与覆盖率跳升（46.1%→60.1%）同时出现；正样本金额中位数为年初商誉的 16.1%，约 10.5% 的正样本 < 1%。见 `label_coverage_by_year.csv`、`label_positive_amount_distribution.csv` 与 `docs/data_audit.md` §J。
 
 ## 文件导航
 
 | 位置 | 内容 |
 |---|---|
-| `scripts/` | `00`–`11` 十二个步骤脚本 + `_config.py` + `_io_utils.py` |
+| `scripts/` | `00`–`14` 十五个步骤脚本 + `_config.py` + `_io_utils.py` |
 | `docs/` | 任务书、数据审计、变量字典、方法说明、给 B/C 的交接说明 |
 | `data/interim/`、`data/processed/` | 清洗后面板、建模特征表、公告日校验表（parquet） |
 | `outputs/tables/` | 指标表、缺失表、特征清单、审计表（含标签金额审计与公告日校验）、Bootstrap 置信区间、消融宽表、敏感性表、自检结果 |
@@ -71,11 +77,11 @@
 | `outputs/models/` | XGB / LGBM / LR(balanced) / LR(不加权) 模型文件 + model_meta.json |
 | `outputs/predictions/` | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
 | `reports/` | 结果摘要（给 C）、model card、自检报告 |
-| `logs/` | 01–11 运行日志 |
+| `logs/` | 01–14 运行日志 |
 | `tests/` | 冒烟测试 + 独立自检 |
 | 根文件 | `CLAUDE.md`、`README.md`、`requirements.txt` |
 
-> 原始表已随仓库提供（`数据/raw data/` 下 10 张原始表 + 年报公告日期表与字段说明），clone 后可直接按下面顺序跑完 `00`→`11`。
+> 原始表已随仓库提供（`数据/raw data/` 下 10 张原始表 + 年报公告日期表与字段说明），clone 后可直接按下面顺序跑完 `00`→`14`。
 
 ## 目录
 
@@ -89,7 +95,7 @@ A-交付包/
 │  ├─ data_dictionary.md     变量字典、公式、缺失假设
 │  ├─ evidence_map.md        方法 → 做法 → 实现脚本
 │  └─ handoff_to_BC.md       给 B（SHAP/文本接入）与 C（写作表格）的交接
-├─ scripts/                  00 环境检查 → 11 未核实样本敏感性，顺序可复跑
+├─ scripts/                  00 环境检查 → 14 Top-K Recall 扩展，顺序可复跑
 ├─ data/interim/             panel_base.parquet（全量年度面板）、panel_sample.parquet（样本框）
 ├─ data/processed/           features_t1/t2*.parquet（建模表：tree 缺失原生 / lr 填补标准化）
 ├─ outputs/tables/           全部结果表（csv，清单见下）
@@ -119,6 +125,9 @@ python -m venv .venv
 .venv/Scripts/python.exe scripts/09_announce_date_check.py # 年报公告日时点校验
 .venv/Scripts/python.exe scripts/10_lgbm_lr_sensitivity.py   # LGBM 学习率敏感性（0.03 vs 0.05）
 .venv/Scripts/python.exe scripts/11_unverified_sensitivity.py # 未核实样本敏感性
+.venv/Scripts/python.exe scripts/12_label_coverage_check.py   # 标签口径核查（按年覆盖率+正样本金额分布）
+.venv/Scripts/python.exe scripts/13_decay_common_sample.py    # 时间衰减共同样本对照（train 2018–2020）
+.venv/Scripts/python.exe scripts/14_recall_topk_extended.py   # Top-K Recall 扩展（多 K 值+理论上限）
 .venv/Scripts/python.exe tests/test_checks.py           # 冒烟测试（应 ALL PASS）
 .venv/Scripts/python.exe tests/selfcheck_independent.py  # 独立自检（原始表重算，应 7/7 PASS）
 ```
@@ -150,5 +159,8 @@ python -m venv .venv
 | coef_lr.csv / coef_lr_unweighted.csv / feature_importance_xgb.csv / feature_importance_lgbm.csv / feature_importance.csv | 可解释性输入（经济解释用不加权 LR 系数） |
 | top1_dedup_audit.csv | 第一大股东去重一致性审计 |
 | announce_date_audit.csv | 年报公告日时点校验审计 |
+| metrics_topk_extended.csv | Top-K（5%/10%/20%/30%/50%）recall/precision 与理论召回上限（`scripts/14`） |
+| metrics_decay_common_sample.csv | 时间衰减共同样本对照（train 2018–2020，`scripts/13`） |
+| label_coverage_by_year.csv / label_positive_amount_distribution.csv | 标签按年覆盖率与正样本金额分布（`scripts/12`） |
 | selfcheck_independent.json | 独立自检结果 |
 | main_model_choice.json | 主模型选择记录 |

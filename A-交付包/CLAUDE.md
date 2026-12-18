@@ -20,8 +20,8 @@
    ├─ README.md               # 总说明：怎么跑、结果在哪
    ├─ requirements.txt        # 依赖版本锁
    ├─ docs/                   # task_brief / data_audit / evidence_map / data_dictionary / handoff_to_BC
-   ├─ scripts/                # 00–11 编号脚本，按顺序可复跑
-   ├─ data/{raw,interim,processed}/  # raw 随仓库提供；interim/processed 放中间与建模表
+   ├─ scripts/                # 00–14 编号脚本，按顺序可复跑
+   ├─ data/{interim,processed}/  # 中间与建模表（原始表在 数据/raw data/，随仓库提供）
    ├─ outputs/{tables,figures,models,predictions}/
    ├─ reports/                # A_结果摘要.md、model_card.md
    ├─ tests/                  # 冒烟检查（键唯一/行数守恒/无泄漏断言）
@@ -29,7 +29,7 @@
 ```
 
 - **队友的 `数据/clean_panel.py` 与 `数据/panel_clean.csv` 原样保留，不修改、不删除**；需要对照时只读引用。改动/删除任何他人文件前必须先问用户。
-- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读，已随仓库提供（clone 后可直接复现 01–11，含标签金额审计、VAM/LGBM/未核实样本敏感性）。
+- 原始表位于 `数据/raw data/`（10 张表 + CSMAR 字段说明 txt），只读，已随仓库提供（clone 后可直接复现 01–14，含标签金额审计、VAM/LGBM/未核实样本敏感性、标签覆盖率核查、衰减共同样本对照与 Top-K Recall 扩展）。
 - Git：仓库根在 `小组论文/`，每完成一步 `git commit`（消息写清 step 内容）；最终 `git push` 到 https://github.com/xx-1535/goodwill-impairment-ml 。
 
 ## 2. 数据口径与已确认决策（硬性）
@@ -90,7 +90,7 @@
 
 ## 7. 执行顺序
 
-按真实脚本文件名（00–11，共 12 个脚本，`scripts/` 下）：
+按真实脚本文件名（00–14，共 15 个脚本，`scripts/` 下）：
 
 1. `00_env_check.py` — 环境检查
 2. `01_audit_raw.py` — 原始表审计
@@ -104,10 +104,13 @@
 10. `09_announce_date_check.py` — 年报公告日时点校验
 11. `10_lgbm_lr_sensitivity.py` — LGBM 学习率敏感性（0.05 vs 0.03 事后对照）
 12. `11_unverified_sensitivity.py` — 未核实样本敏感性（剔除公告日未匹配样本，模型输入与主模型一致后重训）
+13. `12_label_coverage_check.py` — 标签口径核查（按年覆盖率 + 正样本金额分布）
+14. `13_decay_common_sample.py` — 时间衰减共同样本对照（train 2018–2020 重训 t−1 vs t−2）
+15. `14_recall_topk_extended.py` — Top-K Recall 扩展（多 K 值 + 理论召回上限）
 
 > 注：标签口径敏感性（合计行 vs 旧口径对照）不是独立脚本，由 `02_build_panel.py` 内联产出 `outputs/tables/goodwill_label_sensitivity.csv`；脚本 `10` 是 LGBM 学习率敏感性，请勿与标签口径敏感性混淆。
 
-每步完成即 commit 并汇报，等用户确认后再进入下一步（用户已授权开动，按 12 步推进）。
+每步完成即 commit 并汇报，等用户确认后再进入下一步（用户已授权开动，按 15 步推进）。
 
 ## 8. 汇报模板（每步）
 

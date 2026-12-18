@@ -5,11 +5,11 @@
   - 按年份切分：train 2016–2020 / val 2021 / test 2022–2023，不随机打乱
   - 缩尾 1%/99%、缺失中位数填补、z-score 标准化参数只在训练年拟合，再应用到 val/test
   - 缺失保留 + 缺失指示列（树模型原生处理缺失；LR 用训练年中位数填补 + 指示列）；
-    指示列对全部 40 个特征统一生成，不受任何一段样本缺失情况影响，特征结构在切分间完全一致
+    指示列对全部 38 个特征统一生成，不受任何一段样本缺失情况影响，特征结构在切分间完全一致
   - 核对键唯一、切分年份不重叠、各段样本量与正样本率
 产出：
   - data/processed/features_t1_tree.parquet / features_t1_lr.parquet（t2 同理）
-  - outputs/tables/split_summary.csv, preprocess_params.csv
+  - outputs/tables/split_summary_t1.csv / split_summary_t2.csv, preprocess_params_t1.csv / preprocess_params_t2.csv
   - logs/04_split_preprocess.log
 """
 import sys

@@ -35,6 +35,10 @@
 | 消融（val/test 宽表，含边际增量） | `outputs/tables/metrics_ablation_wide.csv` |
 | 敏感性（加回 vam_completion） | `outputs/tables/metrics_sensitivity_vam.csv` |
 | 未核实样本敏感性 | `outputs/tables/metrics_unverified_sensitivity.csv` |
+| 时间衰减共同样本对照（train 2018–2020） | `outputs/tables/metrics_decay_common_sample.csv` |
+| Top-K Recall 扩展（多 K 值 + 理论上限） | `outputs/tables/metrics_topk_extended.csv` |
+| 标签按年覆盖率 | `outputs/tables/label_coverage_by_year.csv` |
+| 正样本金额分布（占年初商誉） | `outputs/tables/label_positive_amount_distribution.csv` |
 | 标签合计行金额审计 | `outputs/tables/goodwill_label_amount_audit.csv`、`goodwill_label_composition_audit.csv`、`goodwill_label_sensitivity.csv` |
 | 正样本构成审计 | `outputs/tables/goodwill_positive_by_year.csv` |
 | 标签选择偏差对比 | `outputs/tables/goodwill_label_selection_bias.csv` |
@@ -46,4 +50,4 @@
 | 文字可直接抄 | `reports/A_结果摘要.md` |
 | 审计与口径 | `docs/data_audit.md`、`docs/data_dictionary.md` |
 
-**写作必带的三句话**：① 样本框=年初商誉>0，建模样本 12373 公司-年/5803 正样本（46.90%，剔除合计行为空 3989）；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比），决策日为 t 年 12 月 31 日，已按年报实际公告日校验：t−1 年报告均已披露、t 年年报尚未披露（少量代码变更未匹配标为未核实）。**主模型为 LightGBM（val PR-AUC 0.8398、test PR-AUC 0.8188），非 XGBoost。**
+**写作必带的三句话**：① 样本框=年初商誉>0，建模样本 12373 公司-年/5803 正样本（46.90%，剔除合计行为空 3989）；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比），决策日为 t 年 12 月 31 日，已按年报实际公告日校验：t−1 年报告均已披露、t 年年报尚未披露（少量代码变更未匹配标为未核实）。**主模型为 LightGBM（val PR-AUC 0.8398、test PR-AUC 0.8188），非 XGBoost。** 另须注明：2021 验证集同时用于早停/选参/报告，val 指标偏乐观，模型比较以未参与任何选择的 test 为准；test 正样本率 52.81% 下 Recall@Top10% 的理论上限为 18.91%，主模型 17.96% 已达上限 95%（见 `metrics_topk_extended.csv`）。
