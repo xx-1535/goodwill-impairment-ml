@@ -1,0 +1,7 @@
+comparison,metric,point,ci_low,ci_high,n_firms,n_boot
+lr_ind_minus_full,pr_auc_diff,-0.00138,-0.00562,0.00286,2067,1000
+lr_ind_minus_full,auc_diff,0.00078,-0.00252,0.00417,2067,1000
+xgb_ind_minus_full,pr_auc_diff,-0.00423,-0.01161,0.00338,2067,1000
+xgb_ind_minus_full,auc_diff,-0.00223,-0.00898,0.00441,2067,1000
+lgbm_ind_minus_full,pr_auc_diff,-0.00319,-0.01155,0.00456,2067,1000
+lgbm_ind_minus_full,auc_diff,-0.00286,-0.01035,0.00434,2067,1000

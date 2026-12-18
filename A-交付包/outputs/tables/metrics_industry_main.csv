@@ -1,0 +1,13 @@
+model,variant,split,n,pos,auc,pr_auc,best_iter
+lr,fullind,val,1529,739,0.7818,0.77733,
+lr,fullind,test,3384,1787,0.78203,0.80117,
+xgb,fullind,val,1529,739,0.83604,0.84232,721.0
+xgb,fullind,test,3384,1787,0.79056,0.81179,721.0
+lgbm,fullind,val,1529,739,0.83073,0.83748,300.0
+lgbm,fullind,test,3384,1787,0.79423,0.81561,300.0
+lr,full,val,1529,739,0.77976,0.77472,
+lr,full,test,3384,1787,0.78125,0.80255,
+xgb,full,val,1529,739,0.83609,0.83948,
+xgb,full,test,3384,1787,0.79279,0.81602,
+lgbm,full,val,1529,739,0.83524,0.83984,
+lgbm,full,test,3384,1787,0.79709,0.8188,

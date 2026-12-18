@@ -1,0 +1,24 @@
+======================================================================
+18 概率校准（isotonic，val 拟合 → test 评估）
+======================================================================
+超参: {'lr': {'C': 100.0}, 'xgb': {'max_depth': 6, 'n_estimators': 739}, 'lgbm': {'num_leaves': 31, 'n_estimators': 364}}
+模型复刻完成（XGB 739 树 / LGBM 364 树）
+lr/platt: Brier→0.19472  ECE→0.05774  ΔPR-AUC=+0.00000（严格单调不变）
+lr/isotonic: Brier→0.19512  ECE→0.06083  ΔPR-AUC=-0.01802（ties 所致）
+xgb/platt: Brier→0.18958  ECE→0.05796  ΔPR-AUC=+0.00000（严格单调不变）
+xgb/isotonic: Brier→0.19051  ECE→0.05726  ΔPR-AUC=-0.01459（ties 所致）
+lgbm/platt: Brier→0.1868  ECE→0.04946  ΔPR-AUC=+0.00000（严格单调不变）
+lgbm/isotonic: Brier→0.18983  ECE→0.06297  ΔPR-AUC=-0.01627（ties 所致）
+
+校准前后（metrics_calibration）:
+ model               stage    n  pos   brier     ece  pr_auc     auc  delta_pr_auc
+   lr                 raw 3384 1787 0.19224 0.03504 0.80229 0.77975       0.00000
+   lr    calibrated_platt 3384 1787 0.19472 0.05774 0.80229 0.77975       0.00000
+   lr calibrated_isotonic 3384 1787 0.19512 0.06083 0.78428 0.77732      -0.01802
+  xgb                 raw 3384 1787 0.19043 0.06868 0.81602 0.79279       0.00000
+  xgb    calibrated_platt 3384 1787 0.18958 0.05796 0.81602 0.79279       0.00000
+  xgb calibrated_isotonic 3384 1787 0.19051 0.05726 0.80143 0.79043      -0.01459
+ lgbm                 raw 3384 1787 0.18578 0.04565 0.81880 0.79709       0.00000
+ lgbm    calibrated_platt 3384 1787 0.18680 0.04946 0.81880 0.79709       0.00000
+ lgbm calibrated_isotonic 3384 1787 0.18983 0.06297 0.80253 0.79498      -0.01627
+校准曲线 → outputs/figures/calibration_curve.png

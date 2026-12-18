@@ -1,0 +1,18 @@
+======================================================================
+17 滚动起点检验（train 2016–2019 / val 2020 / test 2021）
+======================================================================
+沿用已选超参: {'lr': {'C': 10.0, 'class_weight': 'balanced'}, 'xgb': {'max_depth': 6}, 'lgbm': {'num_leaves': 31}}
+切分：train 5945 行（[2016, 2017, 2018, 2019]）/ val 2020 / test 2021；38 特征
+train 5945 行 正样本 42.59%；val 1515 正 49.17%；test 1529 正 48.33%；scale_pos_weight=1.348
+LR test2021 PR-AUC=0.7693 AUC=0.7759
+XGB best_iter=534 test2021 PR-AUC=0.7931 AUC=0.8008
+LGBM best_iter=244 test2021 PR-AUC=0.8007 AUC=0.8065
+
+滚动起点 vs 主结果（metrics_walkforward）:
+ model split_scheme test_years     auc  pr_auc
+ lgbm         main  2022-2023 0.79709 0.81880
+ lgbm  walkforward       2021 0.80651 0.80071
+   lr         main  2022-2023 0.78125 0.80255
+   lr  walkforward       2021 0.77587 0.76933
+  xgb         main  2022-2023 0.79279 0.81602
+  xgb  walkforward       2021 0.80076 0.79310

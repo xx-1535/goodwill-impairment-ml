@@ -154,6 +154,36 @@ def main():
     check(int(float(ad_map["lag1_missing"])) == 182, f"t-1 年报未匹配 182（实际 {ad_map['lag1_missing']}）")
     check(int(float(ad_map["label_year_missing"])) == 151, f"标签年度年报未匹配 151（实际 {ad_map['label_year_missing']}）")
 
+    print("== 9. 补充检验（scripts 15–18） ==")
+    # 9.1 行业特征表：41 特征 + 41 指示列，键唯一、行数守恒
+    f_ind_tree = pl.read_parquet(DATA_PROCESSED / "features_t1_ind_tree.parquet")
+    f_ind_lr = pl.read_parquet(DATA_PROCESSED / "features_t1_ind_lr.parquet")
+    ind_ind_cols = [c for c in f_ind_tree.columns if c.endswith("_isna")]
+    ind_feat_cols = [c for c in f_ind_tree.columns if c not in ("firm_id", "year", "label", "split") and not c.endswith("_isna")]
+    check(f_ind_tree.shape[0] == 12373 and f_ind_lr.shape[0] == 12373, f"含行业特征表行数 12373（tree {f_ind_tree.shape[0]} / lr {f_ind_lr.shape[0]}）")
+    check(len(ind_feat_cols) == 41 and len(ind_ind_cols) == 41, f"含行业表 41 特征 + 41 指示列（实际 {len(ind_feat_cols)}+{len(ind_ind_cols)}）")
+    check({"ind_impair_rate_t1", "ind_impair_rate_t1_hist", "gw_vs_ind_t1"}.issubset(set(ind_feat_cols)), "3 个行业特征齐备")
+    check(f_ind_tree.select(["firm_id", "year"]).is_duplicated().sum() == 0, "含行业表 (firm_id, year) 唯一")
+    check(f_ind_lr.select(ind_feat_cols).null_count().to_series().sum() == 0, "含行业 LR 输入无缺失")
+    im = pd.read_csv(ROOT / "outputs" / "tables" / "industry_match_audit.csv")
+    check(im.shape[0] == 8 and set(im["year"].tolist()) == set(range(2016, 2024)), "行业匹配审计覆盖 2016–2023 共 8 年")
+    check(im["share_matched"].min() >= 0.95, f"行业匹配率各年 ≥95%（最低 {im['share_matched'].min():.4f}）")
+    # 9.2 含行业主结果 + Bootstrap
+    mi = pd.read_csv(ROOT / "outputs" / "tables" / "metrics_industry_main.csv")
+    check(mi.shape[0] == 12 and set(mi["variant"]) == {"full", "fullind"}, f"industry_main 覆盖 3 模型 × 2 变体 × 2 切分（实际 {mi.shape[0]} 行）")
+    wf = pd.read_csv(ROOT / "outputs" / "tables" / "metrics_walkforward.csv")
+    check(wf.shape[0] == 6 and set(wf["split_scheme"]) == {"main", "walkforward"}, f"walkforward 主对比 6 行（实际 {wf.shape[0]}）")
+    check("2021" in set(wf["test_years"].astype(str)), "walkforward test 年份含 2021（真正样本外）")
+    ib = pd.read_csv(ROOT / "outputs" / "tables" / "metrics_industry_bootstrap.csv")
+    check(ib.shape[0] == 6 and (ib["n_boot"] == 1000).all(), f"行业增量 Bootstrap 6 行 × B=1000（实际 {ib.shape[0]} 行）")
+    # 9.3 概率校准表：Platt 严格单调（ΔPR-AUC=0）；isotonic 因 ties 允许 ≤0
+    mc = pd.read_csv(ROOT / "outputs" / "tables" / "metrics_calibration.csv")
+    check(mc.shape[0] == 9 and set(mc["stage"]) == {"raw", "calibrated_platt", "calibrated_isotonic"}, f"校准表 9 行（3 模型 × 3 阶段，实际 {mc.shape[0]}）")
+    platt = mc[mc["stage"] == "calibrated_platt"]
+    check((platt["delta_pr_auc"].abs() < 1e-9).all(), "Platt 校准 PR-AUC 零变化（严格单调）")
+    check((mc["brier"].between(0, 1)).all() and (mc["ece"].between(0, 1)).all(), "Brier/ECE 在 [0,1]")
+    check((ROOT / "outputs" / "predictions" / "lgbm_fullind_t1_test.parquet").exists(), "含行业 LGBM test 预测文件存在")
+
     print("\nRESULT:", "ALL PASS" if not FAIL else f"{len(FAIL)} FAILED")
     sys.exit(0 if not FAIL else 1)
 

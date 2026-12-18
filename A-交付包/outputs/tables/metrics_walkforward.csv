@@ -1,0 +1,7 @@
+model,split_scheme,test_years,auc,pr_auc
+lr,main,2022-2023,0.78125,0.80255
+xgb,main,2022-2023,0.79279,0.81602
+lgbm,main,2022-2023,0.79709,0.8188
+lr,walkforward,2021,0.77587,0.76933
+xgb,walkforward,2021,0.80076,0.7931
+lgbm,walkforward,2021,0.80651,0.80071

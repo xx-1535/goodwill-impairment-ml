@@ -65,23 +65,31 @@
 >
 > **标签覆盖率/金额分布核查**：商誉表记录覆盖率 2016 年 39.6% → 2023 年 68.4%；2018 年正样本率跳升（33.1%→52.6%）与覆盖率跳升（46.1%→60.1%）同时出现；正样本金额中位数为年初商誉的 16.1%，约 10.5% 的正样本 < 1%。见 `label_coverage_by_year.csv`、`label_positive_amount_distribution.csv` 与 `docs/data_audit.md` §J。
 
+### 补充检验（scripts 15–18）
+
+> **行业特征（15/16）**：从 CSMAR 行业分类表（证监会 2012 版，P0207）按 `ImplementDate ≤ 当年 1 月 1 日` 时点对齐行业门类（匹配率 98.0%，无记录仅 6 家），构造 3 个 t−1 行业特征：行业门类 t−1 年减值率、行业 ≤t−2 年合并减值率（更保守版）、公司商誉/总资产相对行业中位数。沿用已选超参重训后 test PR-AUC 增量：LR −0.0014、XGB −0.0042、LGBM −0.0032，**配对聚类 Bootstrap CI 全部含 0 → 门类粒度行业减值率特征无显著增量**（`metrics_industry_main.csv`、`metrics_industry_bootstrap.csv`、`industry_match_audit.csv`）。可能原因是门类过粗（制造业 C 占约 2/3）且信息已被商誉规模类特征吸收。
+>
+> **滚动起点检验（17）**：新切分 train 2016–2019 / val 2020 / **test 2021**（2021 从未参与选型/早停），缩尾/标准化在新训练年重新拟合。test 2021 PR-AUC：LGBM 0.8007 > XGB 0.7931 > LR 0.7693——**模型排序与主结果（2022–2023）完全一致，量级持平**，跨期稳定性成立（`metrics_walkforward.csv`）。
+>
+> **概率校准（18）**：原始概率已较校准（test ECE：LR 0.035、LGBM 0.046、XGB 0.069，因 scale_pos_weight=1.276 接近 1）。val（2021）拟合 Platt 校准严格单调、PR-AUC 零损失，XGB 小幅改善（Brier 0.1904→0.1896、ECE 0.0687→0.0580），LR/LGBM 基本中性；isotonic 因分段常数产生 ties，PR-AUC 下降 0.015–0.018，排序场景不推荐。**结论：原始分数可用于排序，如需概率口径用 Platt 校准即可（近似零成本）**（`metrics_calibration.csv`、`calibration_reliability.csv`、`outputs/figures/calibration_curve.png`）。
+
 ## 文件导航
 
 | 位置 | 内容 |
 |---|---|
-| `scripts/` | `00`–`14` 十五个步骤脚本 + `_config.py` + `_io_utils.py` |
+| `scripts/` | `00`–`18` 十九个步骤脚本 + `_config.py` + `_io_utils.py` |
 | `docs/` | 任务书、数据审计、变量字典、方法说明、给 B/C 的交接说明 |
-| `data/interim/`、`data/processed/` | 清洗后面板、建模特征表、公告日校验表（parquet） |
-| `outputs/tables/` | 指标表、缺失表、特征清单、审计表（含标签金额审计与公告日校验）、Bootstrap 置信区间、消融宽表、敏感性表、自检结果 |
-| `outputs/figures/` | 上面 5 张图 |
+| `data/interim/`、`data/processed/` | 清洗后面板、建模特征表、公告日校验表、行业特征表（parquet） |
+| `outputs/tables/` | 指标表、缺失表、特征清单、审计表（含标签金额审计与公告日校验）、Bootstrap 置信区间、消融宽表、敏感性表、行业/滚动起点/校准结果表、自检结果 |
+| `outputs/figures/` | 上面 6 张图 |
 | `outputs/models/` | XGB / LGBM / LR(balanced) / LR(不加权) 模型文件 + model_meta.json |
-| `outputs/predictions/` | 逐样本预测（各模型 × 变体 × val/test）+ SHAP 输入/背景样本 |
+| `outputs/predictions/` | 逐样本预测（各模型 × 变体 × val/test，含 fullind / walkforward 预测）+ SHAP 输入/背景样本 |
 | `reports/` | 结果摘要（给 C）、model card、自检报告 |
-| `logs/` | 01–14 运行日志 |
+| `logs/` | 01–18 运行日志 |
 | `tests/` | 冒烟测试 + 独立自检 |
 | 根文件 | `CLAUDE.md`、`README.md`、`requirements.txt` |
 
-> 原始表已随仓库提供（`数据/raw data/` 下 10 张原始表 + 年报公告日期表与字段说明），clone 后可直接按下面顺序跑完 `00`→`14`。
+> 原始表已随仓库提供（`数据/raw data/` 下 10 张原始表 + 年报公告日期表 + 行业分类表 `上市公司行业分类表/STK_INDUSTRYCLASS.xlsx` 与字段说明），clone 后可直接按下面顺序跑完 `00`→`18`。
 
 ## 目录
 
@@ -128,6 +136,10 @@ python -m venv .venv
 .venv/Scripts/python.exe scripts/12_label_coverage_check.py   # 标签口径核查（按年覆盖率+正样本金额分布）
 .venv/Scripts/python.exe scripts/13_decay_common_sample.py    # 时间衰减共同样本对照（train 2018–2020）
 .venv/Scripts/python.exe scripts/14_recall_topk_extended.py   # Top-K Recall 扩展（多 K 值+理论上限）
+.venv/Scripts/python.exe scripts/15_industry_features.py      # 行业特征工程（证监会2012版门类，t-1对齐）
+.venv/Scripts/python.exe scripts/16_train_eval_industry.py    # 含行业特征训练 + 配对 Bootstrap 增量检验
+.venv/Scripts/python.exe scripts/17_walkforward.py            # 滚动起点检验（train 16-19 / val 20 / test 21）
+.venv/Scripts/python.exe scripts/18_calibration.py            # 概率校准（Platt vs isotonic，val 拟合 test 评估）
 .venv/Scripts/python.exe tests/test_checks.py           # 冒烟测试（应 ALL PASS）
 .venv/Scripts/python.exe tests/selfcheck_independent.py  # 独立自检（原始表重算，应 7/7 PASS）
 ```
@@ -162,5 +174,9 @@ python -m venv .venv
 | metrics_topk_extended.csv | Top-K（5%/10%/20%/30%/50%）recall/precision 与理论召回上限（`scripts/14`） |
 | metrics_decay_common_sample.csv | 时间衰减共同样本对照（train 2018–2020，`scripts/13`） |
 | label_coverage_by_year.csv / label_positive_amount_distribution.csv | 标签按年覆盖率与正样本金额分布（`scripts/12`） |
+| industry_match_audit.csv / preprocess_params_t1_ind.csv | 行业归属匹配审计（按年匹配/兜底/缺失）+ 含行业特征的训练年预处理参数（`scripts/15`） |
+| metrics_industry_main.csv / metrics_industry_bootstrap.csv / feature_importance_lgbm_ind.csv | 含行业特征 vs 原全量（三模型）+ 配对聚类 Bootstrap 增量 CI + 含行业 LGBM 重要性（`scripts/16`） |
+| metrics_walkforward.csv / walkforward_preprocess_params.csv | 滚动起点检验（train 16–19 / val 20 / test 21）vs 主结果 + 新训练年预处理参数（`scripts/17`） |
+| metrics_calibration.csv / calibration_reliability.csv | 概率校准前后 Brier/ECE/PR-AUC（raw / Platt / isotonic）+ 分箱可靠性数据（`scripts/18`） |
 | selfcheck_independent.json | 独立自检结果 |
 | main_model_choice.json | 主模型选择记录 |

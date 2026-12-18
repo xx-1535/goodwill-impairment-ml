@@ -1,0 +1,30 @@
+======================================================================
+16 含行业特征的训练与评估（全量+行业 vs 原全量）
+======================================================================
+沿用已选超参: {'lr': {'C': 10.0, 'class_weight': 'balanced'}, 'xgb': {'max_depth': 6}, 'lgbm': {'num_leaves': 31}}
+特征列 tree 82 / lr 82（含 41 指示列）
+train 7460 行 正样本 43.93%；scale_pos_weight=1.276
+
+含行业 vs 原全量（metrics_industry_main）:
+ model variant split    n  pos     auc  pr_auc  best_iter
+ lgbm fullind  test 3384 1787 0.79423 0.81561      300.0
+ lgbm    full  test 3384 1787 0.79709 0.81880        NaN
+ lgbm fullind   val 1529  739 0.83073 0.83748      300.0
+ lgbm    full   val 1529  739 0.83524 0.83984        NaN
+   lr fullind  test 3384 1787 0.78203 0.80117        NaN
+   lr    full  test 3384 1787 0.78125 0.80255        NaN
+   lr fullind   val 1529  739 0.78180 0.77733        NaN
+   lr    full   val 1529  739 0.77976 0.77472        NaN
+  xgb fullind  test 3384 1787 0.79056 0.81179      721.0
+  xgb    full  test 3384 1787 0.79279 0.81602        NaN
+  xgb fullind   val 1529  739 0.83604 0.84232      721.0
+  xgb    full   val 1529  739 0.83609 0.83948        NaN
+
+行业特征增量（配对聚类 Bootstrap，B=1000，test；metrics_industry_bootstrap）:
+          comparison      metric    point   ci_low  ci_high  n_firms  n_boot
+  lr_ind_minus_full pr_auc_diff -0.00138 -0.00562  0.00286     2067    1000
+  lr_ind_minus_full    auc_diff  0.00078 -0.00252  0.00417     2067    1000
+ xgb_ind_minus_full pr_auc_diff -0.00423 -0.01161  0.00338     2067    1000
+ xgb_ind_minus_full    auc_diff -0.00223 -0.00898  0.00441     2067    1000
+lgbm_ind_minus_full pr_auc_diff -0.00319 -0.01155  0.00456     2067    1000
+lgbm_ind_minus_full    auc_diff -0.00286 -0.01035  0.00434     2067    1000

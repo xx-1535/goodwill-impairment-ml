@@ -45,6 +45,8 @@
 | LightGBM | Ke et al. (2017)；官方文档 |
 | SMOTE | Chawla et al. (2002)；imbalanced-learn 文档 |
 | SHAP | Lundberg & Lee (2017)；shap 文档 |
+| 概率校准（Platt / isotonic） | Platt (1999)；Zadrozny & Elkan (2002)；Niculescu-Mizil & Caruana (2005) |
+| 滚动起点检验（walk-forward） | 时间序列/面板预测的标准样本外评估协议（按年重切分，预处理仅用训练年拟合） |
 | BERT 零样本分类 | HuggingFace zero-shot pipeline |
 
 ## 4. 步骤与脚本对照
@@ -66,3 +68,7 @@
 | 12 标签覆盖率核查 | `12_label_coverage_check.py` | `label_coverage_by_year.csv`、`label_positive_amount_distribution.csv` |
 | 13 时间衰减共同样本对照 | `13_decay_common_sample.py` | `metrics_decay_common_sample.csv` |
 | 14 Top-K Recall 扩展 | `14_recall_topk_extended.py` | `metrics_topk_extended.csv` |
+| 15 行业特征工程 | `15_industry_features.py` | `industry_t1_features.parquet`、`features_t1_ind_{tree,lr}.parquet`、`industry_match_audit.csv`、`preprocess_params_t1_ind.csv` |
+| 16 含行业特征训练与评估 | `16_train_eval_industry.py` | `metrics_industry_main.csv`、`metrics_industry_bootstrap.csv`、`feature_importance_lgbm_ind.csv` |
+| 17 滚动起点检验 | `17_walkforward.py` | `metrics_walkforward.csv`、`walkforward_preprocess_params.csv` |
+| 18 概率校准 | `18_calibration.py` | `metrics_calibration.csv`、`calibration_reliability.csv`、`figures/calibration_curve.png` |
