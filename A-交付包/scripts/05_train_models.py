@@ -3,10 +3,11 @@
 
 做法：
   - 基线：L2 逻辑回归（class_weight=balanced），特征标准化后拟合，报告系数；
-    正则强度 C 在 {0.001, 0.01, 0.1, 1, 10} 中按 val PR-AUC 选择；
+    正则强度 C 在 {0.001, 0.01, 0.1, 1, 10, 100} 中按 val PR-AUC 选择；
     另训练一份 class_weight=None 的逻辑回归（lr_unweighted）用于系数/OR 的经济解释
   - 主模型：XGBoost 与 LightGBM 都跑，用 scale_pos_weight 处理类不平衡，
-    val 上按 PR-AUC 早停/选参：XGB 搜索 max_depth∈{2,3,4,5}，LGBM 搜索 num_leaves∈{7,15,31,63}；
+    val 上按 PR-AUC 早停/选参：XGB 搜索 max_depth∈{2,3,4,5,6}，LGBM 搜索 num_leaves∈{7,15,31,63,127}；
+    最大树数 n_estimators=1000（避免最优迭代接近上限导致早停未触发）；
     learning_rate=0.05 为事先固定的主参数（不进调参网格，见 fit_xgb/fit_lgbm 默认值），
     0.03 仅作事后敏感性检验（scripts/10_lgbm_lr_sensitivity.py），不参与主模型选型；
     val PR-AUC 最高者为主模型、另一作稳健性对照（其余超参固定，属有限网格搜索）
@@ -75,7 +76,7 @@ def fit_lr(Xtr, ytr, Xva, yva, C=1.0, balanced=True):
     return clf, {"C": C, "class_weight": "balanced" if balanced else None}
 
 
-def fit_xgb(Xtr, ytr, Xva, yva, max_depth=3, n_estimators=500, lr=0.05, spw=None):
+def fit_xgb(Xtr, ytr, Xva, yva, max_depth=3, n_estimators=1000, lr=0.05, spw=None):
     from xgboost import XGBClassifier
     clf = XGBClassifier(
         n_estimators=n_estimators, max_depth=max_depth, learning_rate=lr,
@@ -89,7 +90,7 @@ def fit_xgb(Xtr, ytr, Xva, yva, max_depth=3, n_estimators=500, lr=0.05, spw=None
                  "min_child_weight": 5, "early_stopping_rounds": 50}
 
 
-def fit_lgbm(Xtr, ytr, Xva, yva, num_leaves=31, n_estimators=500, lr=0.05, spw=None):
+def fit_lgbm(Xtr, ytr, Xva, yva, num_leaves=31, n_estimators=1000, lr=0.05, spw=None):
     import lightgbm as lgb
     clf = lgb.LGBMClassifier(
         n_estimators=n_estimators, num_leaves=num_leaves, learning_rate=lr,
@@ -140,7 +141,7 @@ def main():
         # --- 1.1 LR ---
         Xtr_l, ytr_l, Xva_l, yva_l, Xte_l, yte_l, mtr_l, mva_l, mte_l = split_xy(df_lr, cols_lr)
         best_lr, best_lr_p, best_lr_params = None, -1, None
-        for C in [0.001, 0.01, 0.1, 1.0, 10.0]:
+        for C in [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]:
             clf, params = fit_lr(Xtr_l, ytr_l, Xva_l, yva_l, C=C)
             p = clf.predict_proba(Xva_l)[:, 1]
             auc = pr_auc(yva_l, p)
@@ -168,7 +169,7 @@ def main():
 
         # --- 1.1b LR（不加权，用于经济关系/系数解释；与 balanced 版区分） ---
         best_lrnw, best_lrnw_p, best_lrnw_params = None, -1, None
-        for C in [0.001, 0.01, 0.1, 1.0, 10.0]:
+        for C in [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]:
             clf, params = fit_lr(Xtr_l, ytr_l, Xva_l, yva_l, C=C, balanced=False)
             p = clf.predict_proba(Xva_l)[:, 1]
             auc = pr_auc(yva_l, p)
@@ -193,7 +194,7 @@ def main():
 
         # --- 1.2 XGB（按深度调参：depth 2/3/4/5，val 选） ---
         best_xgb, best_xgb_p, best_xgb_params, best_xgb_depth = None, -1, None, None
-        for depth in [2, 3, 4, 5]:
+        for depth in [2, 3, 4, 5, 6]:
             clf, params = fit_xgb(Xtr, ytr, Xva, yva, max_depth=depth, spw=spw)
             p = clf.predict_proba(Xva)[:, 1]
             a = pr_auc(yva, p)
@@ -215,7 +216,7 @@ def main():
 
         # --- 1.3 LGBM（按叶子数调参：leaves 7/15/31/63，val 选） ---
         best_lgb, best_lgb_p, best_lgb_params, best_lgb_leaves = None, -1, None, None
-        for leaves in [7, 15, 31, 63]:
+        for leaves in [7, 15, 31, 63, 127]:
             clf, params = fit_lgbm(Xtr, ytr, Xva, yva, num_leaves=leaves, spw=spw)
             p = clf.predict_proba(Xva)[:, 1]
             a = pr_auc(yva, p)

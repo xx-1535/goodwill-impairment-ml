@@ -1,11 +1,16 @@
 # -*- coding: utf-8 -*-
-"""08 敏感性分析：去掉 VAM 完成率（vam_completion）相关特征后重新训练，检验该高缺失变量的影响。
+"""08 敏感性分析：把 vam_completion（业绩承诺完成率）加回特征集后重新训练，检验其影响。
+
+背景（终审修正）：vam_completion 因①原始 ActPerform 缺失被误当 0、②披露时点未验证，
+不作为主模型正式特征。本脚本把 vam_completion 的 t-1 单年值与 3 年滚动值（及其缺失指示列）
+加回到主模型特征集，重训三模型，与主模型（不含 vam_completion）对比，证明其影响很小。
 
 做法：
-  - 以 t-1 全量特征为基线；另一组剔除 vam_completion_t1、vam_completion_t1_3yr 及其缺失指示列
-  - 三个模型沿用 05 中按 val PR-AUC 选出的超参（LR 的 C、XGB 的 max_depth、LGBM 的 num_leaves），
-    不重新调参、不改动切分与预处理（缩尾/标准化仍只用训练年）
-  - 输出 val / test 的 AUC、PR-AUC、Recall@Top10% 等指标，对比剔除前后差异
+  - 从 panel_base 构造 vam_completion_t1 / vam_completion_t1_3yr（与 03 相同对齐规则：
+    单年 shift(1) 且 gap==1；滚动 rolling(3,min_samples=3) 再 shift(1)）
+  - join 到已保存的 features_t1_tree / features_t1_lr，得到"含 vam_completion"的特征集
+  - 沿用 05 选出的超参（LR C、XGB max_depth、LGBM num_leaves），不重新调参、不改切分与预处理
+  - 输出 val/test 的 AUC、PR-AUC 等，与主模型（05 主结果，无 vam_completion）对比
 产出：
   - outputs/tables/metrics_sensitivity_vam.csv
   - logs/08_sensitivity_vam.log
@@ -23,7 +28,7 @@ from xgboost import XGBClassifier
 import lightgbm as lgb
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _config import DATA_PROCESSED, OUT_TABLES, LOGS, SEED  # noqa: E402
+from _config import DATA_INTERIM, DATA_PROCESSED, OUT_TABLES, LOGS, SEED  # noqa: E402
 
 LOG = []
 
@@ -47,8 +52,34 @@ def metrics(y, p, top_frac=0.10):
             "lift_top10": round(prec / max(npos / n, 1e-9), 3)}
 
 
+def build_vam_features():
+    """从 panel_base 构造 vam_completion 的 t-1 特征（单年 + 3 年滚动）。"""
+    base = pl.read_parquet(DATA_INTERIM / "panel_base.parquet").sort(["firm_id", "year"])
+    base = base.with_columns([
+        pl.col("year").shift(1).over("firm_id").alias("_yp"),
+        pl.col("year").shift(2).over("firm_id").alias("_yp2"),
+        pl.col("year").shift(3).over("firm_id").alias("_yp3"),
+    ])
+    # 单年 t-1：要求 year-1 相邻（gap==1）
+    base = base.with_columns(
+        pl.when(pl.col("_yp") == pl.col("year") - 1)
+          .then(pl.col("vam_completion").shift(1).over("firm_id"))
+          .otherwise(None).alias("vam_completion_t1")
+    )
+    # 3 年滚动：rolling(3, min_samples=3) 再 shift(1)；要求 year-1..year-3 连续
+    roll = pl.col("vam_completion").rolling_mean(window_size=3, min_samples=3).over("firm_id")
+    base = base.with_columns(
+        pl.when((pl.col("_yp") == pl.col("year") - 1)
+                & (pl.col("_yp2") == pl.col("year") - 2)
+                & (pl.col("_yp3") == pl.col("year") - 3))
+          .then(roll.shift(1).over("firm_id"))
+          .otherwise(None).alias("vam_completion_t1_3yr")
+    )
+    return base.select(["firm_id", "year", "vam_completion_t1", "vam_completion_t1_3yr"])
+
+
 def main():
-    log("=" * 70); log("08 敏感性分析：剔除 vam_completion 特征后重训"); log("=" * 70)
+    log("=" * 70); log("08 敏感性分析：加回 vam_completion 特征后重训（对照主模型无此特征）"); log("=" * 70)
 
     sel = pd.read_csv(OUT_TABLES / "model_selection.csv")
     full = sel[(sel["k"] == 1) & (sel["variant"] == "full") & (sel["chosen"] == True)]
@@ -60,16 +91,28 @@ def main():
     C_lr, d_xgb, l_lgb = p_lr["C"], p_xgb["max_depth"], p_lgb["num_leaves"]
     log(f"沿用已选超参: LR C={C_lr} | XGB max_depth={d_xgb} | LGBM num_leaves={l_lgb}")
 
+    vam_feats = build_vam_features()
+    new_cols = ["vam_completion_t1", "vam_completion_t1_3yr"]
+    n_vam_avail = int(vam_feats.filter(pl.col("vam_completion_t1").is_not_null()).height)
+    log(f"vam_completion t-1 非空样本 {n_vam_avail} 条（其余保留缺失+指示列）")
+
     rows = []
     for flavor in ("tree", "lr"):
-        df = pl.read_parquet(DATA_PROCESSED / f"features_t1_{flavor}.parquet").to_pandas()
+        df = pl.read_parquet(DATA_PROCESSED / f"features_t1_{flavor}.parquet")
+        # 加回 vam_completion 两列 + 缺失指示列
+        df = df.join(vam_feats, on=["firm_id", "year"], how="left")
+        df = df.with_columns([
+            pl.col("vam_completion_t1").is_null().cast(pl.Int8).alias("vam_completion_t1_isna"),
+            pl.col("vam_completion_t1_3yr").is_null().cast(pl.Int8).alias("vam_completion_t1_3yr_isna"),
+        ])
+        df = df.to_pandas()
         meta = {"firm_id", "year", "label", "split"}
-        feat_all = [c for c in df.columns if c not in meta and not c.endswith("_isna")]
-        ind_all = [c for c in df.columns if c.endswith("_isna")]
-        drop_feats = [c for c in feat_all if "vam_completion" in c]
-        feat_nv = [c for c in feat_all if c not in drop_feats]
-        ind_nv = [c for c in ind_all if c.replace("_isna", "") not in drop_feats]
-        log(f"[{flavor}] 全部特征 {len(feat_all)} + 指示 {len(ind_all)}；剔除 {drop_feats} 及对应指示")
+        # 主模型特征（不含 vam_completion 三列）；new_cols 及其指示列是"加回"的对象，须从 base 中排除
+        feat_base = [c for c in df.columns if c not in meta and not c.endswith("_isna") and c not in new_cols]
+        ind_base = [c for c in df.columns if c.endswith("_isna") and c not in ("vam_completion_t1_isna", "vam_completion_t1_3yr_isna")]
+        feat_with = feat_base + new_cols
+        ind_with = ind_base + ["vam_completion_t1_isna", "vam_completion_t1_3yr_isna"]
+        log(f"[{flavor}] 主特征 {len(feat_base)} + 指示 {len(ind_base)}；加回后 {len(feat_with)} + {len(ind_with)}")
 
         tr, va, te = (df[df["split"] == s] for s in ("train", "val", "test"))
         ytr = tr["label"].values.astype(int)
@@ -77,20 +120,28 @@ def main():
         yte = te["label"].values.astype(int)
         spw = float((ytr == 0).sum() / max((ytr == 1).sum(), 1))
 
-        for variant, cols in [("full", feat_all + ind_all), ("no_vam_completion", feat_nv + ind_nv)]:
+        for variant, cols in [("main_no_vam", feat_base + ind_base), ("add_vam_completion", feat_with + ind_with)]:
             Xtr, Xva, Xte = tr[cols], va[cols], te[cols]
             if flavor == "lr":
+                # LR 需无缺失：加回的 vam_completion 列用训练年中位数填补 + 标准化（仅训练年拟合）
+                if variant == "add_vam_completion":
+                    for c in new_cols:
+                        med = float(tr[c].median())
+                        mu = float(tr[c].mean())
+                        sd = float(tr[c].std(ddof=0)) or 1.0
+                        for X in (Xtr, Xva, Xte):
+                            X[c] = (X[c].fillna(med) - mu) / sd
                 m = LogisticRegression(C=C_lr, max_iter=1000, class_weight="balanced",
                                        random_state=SEED, solver="lbfgs").fit(Xtr, ytr)
                 fitted = {"lr": m}
             else:
-                mx = XGBClassifier(n_estimators=500, max_depth=d_xgb, learning_rate=0.05,
+                mx = XGBClassifier(n_estimators=1000, max_depth=d_xgb, learning_rate=0.05,
                                    subsample=0.8, colsample_bytree=0.8, min_child_weight=5,
                                    scale_pos_weight=spw, objective="binary:logistic",
                                    eval_metric="aucpr", tree_method="hist", random_state=SEED,
                                    n_jobs=4, early_stopping_rounds=50)
                 mx.fit(Xtr, ytr, eval_set=[(Xva, yva)], verbose=False)
-                ml = lgb.LGBMClassifier(n_estimators=500, num_leaves=l_lgb, learning_rate=0.05,
+                ml = lgb.LGBMClassifier(n_estimators=1000, num_leaves=l_lgb, learning_rate=0.05,
                                         subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
                                         min_child_samples=20, scale_pos_weight=spw, objective="binary",
                                         random_state=SEED, n_jobs=4, verbose=-1)
@@ -113,9 +164,9 @@ def main():
     log("\n敏感性分析（metrics_sensitivity_vam）:\n", out.to_string(index=False))
 
     for (m, s), g in out.groupby(["model", "split"]):
-        a = float(g[g["variant"] == "full"]["pr_auc"].iloc[0])
-        b = float(g[g["variant"] == "no_vam_completion"]["pr_auc"].iloc[0])
-        log(f"  {m}/{s}: PR-AUC full={a:.4f} → no_vam_completion={b:.4f} (差 {b - a:+.4f})")
+        a = float(g[g["variant"] == "main_no_vam"]["pr_auc"].iloc[0])
+        b = float(g[g["variant"] == "add_vam_completion"]["pr_auc"].iloc[0])
+        log(f"  {m}/{s}: PR-AUC main(无vam)={a:.4f} → 加回vam={b:.4f} (差 {b - a:+.4f})")
     (LOGS / "08_sensitivity_vam.log").write_text("\n".join(LOG), encoding="utf-8")
 
 

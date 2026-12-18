@@ -36,8 +36,8 @@ ANNUAL_VARS = [
     "ln_goodwill", "ln_total_assets", "ln_revenue", "ln_ocf", "slog_net_profit",
     # 治理
     "top1_hold", "board_size", "indep_ratio", "audit",
-    # 并购
-    "has_vam", "vam_count", "vam_completion", "merge_count",
+    # 并购（vam_completion 因披露时点未验证 + 缺失不当0，不作为主特征，仅保留 has_vam/vam_count/merge_count 作交易事件粗代理）
+    "has_vam", "vam_count", "merge_count",
 ]
 
 # 分组（用于消融：财务 vs +治理 vs +并购）
@@ -45,7 +45,7 @@ GROUPS = {
     "financial": ["roa", "lev", "ocf_ta", "asset_turnover", "gw_ta", "gw_na", "rev_growth",
                   "ln_goodwill", "ln_total_assets", "ln_revenue", "ln_ocf", "slog_net_profit"],
     "governance": ["top1_hold", "board_size", "indep_ratio", "audit"],
-    "ma": ["has_vam", "vam_count", "vam_completion", "merge_count"],
+    "ma": ["has_vam", "vam_count", "merge_count"],
 }
 
 

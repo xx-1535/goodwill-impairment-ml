@@ -84,31 +84,34 @@ def main():
     n_t2 = gw.filter(pl.col("typrep") == "2").shape[0]
     gf = (gw.filter(pl.col("typrep") == "1")
             .filter(pl.col("accper").cast(pl.String).str.ends_with("12-31"))
-            .filter(pl.col("Category") == 2))
+            .filter(pl.col("Category") == 2)
+            .with_columns(pl.col("FN_Fn01501").cast(pl.String).str.strip_chars().alias("item")))
+    # 关键口径（终审）：FN_Fn01501=“合计”为该年该科目合计行，明细行（被投资单位/事项）为其拆分，
+    # 且存在“核心商誉/非核心商誉”等重复呈现；二者直接相加会把合计与明细重复汇总。
+    # 因此标签一律只取“合计”行金额，不再对明细行求和。
+    tot = gf.filter(pl.col("item") == "合计").select(["firm_id", "year", "amt"]).rename({"amt": "total_amt"})
+    n_total_rows = tot.height
+    dup_total = tot.select(["firm_id", "year"]).is_duplicated().sum()
+    # 有合计行但金额为空的组 → 金额不可判定，记未知（不拿明细行求和补，因明细存在父子/重复呈现）
+    assert dup_total == 0, "存在同一公司-年度多条合计行，需单独处理"
     gw = (gf.group_by(["firm_id", "year"])
             .agg([
                 pl.len().alias("n_records"),
-                pl.col("amt").is_not_null().sum().alias("n_amount_nonnull"),
-                pl.col("amt").null_count().alias("n_amount_null"),
-                pl.col("amt").sum().alias("amt_sum_observed"),
-                pl.col("amt").max().alias("amt_max"),
-                pl.col("amt").min().alias("amt_min"),
-            ]))
+            ])
+            .join(tot, on=["firm_id", "year"], how="left"))
     gw = gw.with_columns([
-        pl.when(pl.col("n_amount_nonnull") > 0).then(pl.col("amt_sum_observed")).otherwise(None).alias("impair_amt"),
-        (pl.col("n_amount_null") == 0).alias("amount_complete"),
+        pl.col("total_amt").alias("impair_amt"),
+        pl.col("total_amt").is_not_null().alias("amount_complete"),
         pl.lit(1).cast(pl.Int8).alias("has_gw_record"),
     ])
-    # 正标签必须有已观察的正合计；负标签要求金额完整且合计<=0；其余为未知，不猜作 0
+    # 正标签 = 合计金额 > 0；负标签 = 合计金额非空且 <= 0；合计金额为空 → 未知，不猜作 0
     gw = gw.with_columns([
         pl.when(pl.col("impair_amt") > 0).then(pl.lit(1))
-          .when(pl.col("amount_complete") & pl.col("impair_amt").is_not_null()).then(pl.lit(0))
+          .when(pl.col("amount_complete")).then(pl.lit(0))
           .otherwise(None).cast(pl.Int8).alias("label"),
-        pl.when((pl.col("impair_amt") > 0) & pl.col("amount_complete")).then(pl.lit("positive_complete"))
-          .when(pl.col("impair_amt") > 0).then(pl.lit("positive_partial"))
-          .when(pl.col("n_amount_nonnull") == 0).then(pl.lit("unknown_all_null"))
-          .when(pl.col("amount_complete")).then(pl.lit("negative_complete"))
-          .otherwise(pl.lit("unknown_partial_nonpositive")).alias("label_status"),
+        pl.when(pl.col("impair_amt") > 0).then(pl.lit("positive"))
+          .when(pl.col("impair_amt").is_null()).then(pl.lit("unknown_total_null"))
+          .otherwise(pl.lit("negative")).alias("label_status"),
     ])
     log(f"  原 {n_gw_raw} 行, 剔 typrep==2 共 {n_t2} 行 → 聚合后 {gw.shape[0]} 公司-年, "
         f"可判正 {int(gw['label'].sum())}, 标签未知 {gw['label'].null_count()}")
@@ -118,7 +121,7 @@ def main():
     rec("goodwill", "positives_observed", int(gw["label"].sum()))
     rec("goodwill", "unknown_label_groups", gw["label"].null_count())
 
-    # 金额缺失专项审计：原始行、筛选行、公司-年度组三级
+    # 金额缺失专项审计：原始行、筛选行、合计行三级（终审修正：只用“合计”行构造标签，不再明细求和）
     la = []
     def lrec(metric, value, note=""):
         la.append({"metric": metric, "value": value, "note": note})
@@ -133,18 +136,26 @@ def main():
     lrec("amount_positive_rows", int(gf.filter(pl.col("amt") > 0).shape[0]), "筛选后金额>0 的记录数")
     lrec("amount_zero_rows", int(gf.filter(pl.col("amt") == 0).shape[0]), "筛选后金额=0 的记录数")
     lrec("amount_negative_rows", int(gf.filter(pl.col("amt") < 0).shape[0]), "筛选后金额<0 的记录数（含义待核实）")
+    lrec("total_rows", n_total_rows, "FN_Fn01501=合计 的行数")
+    lrec("total_rows_dup_firm_year", dup_total, "同一公司-年度多条合计行的组数（须为0）")
     lrec("firm_year_groups", gw.shape[0], "筛选后公司-年度组数")
-    lrec("groups_amount_complete", int(gw.filter(pl.col("n_amount_null") == 0).shape[0]), "组内金额全部非空")
-    lrec("groups_amount_partial", int(gw.filter((pl.col("n_amount_null") > 0) & (pl.col("n_amount_nonnull") > 0)).shape[0]), "组内金额部分为空")
-    lrec("groups_amount_all_null", int(gw.filter(pl.col("n_amount_nonnull") == 0).shape[0]), "组内金额全部为空")
-    allnull_keys = gw.filter(pl.col("n_amount_nonnull") == 0).select(["firm_id", "year"])
-    allnull_rows = gf.join(allnull_keys, on=["firm_id", "year"], how="semi")
-    lrec("all_null_group_rows", allnull_rows.shape[0], "金额全空组对应原始筛选行数")
-    lrec("all_null_group_with_other_nonnull", int(allnull_rows.filter(pl.col("FN_Fn01501").is_not_null()).shape[0]),
-         "金额全空但单位名称/事项非空的行数；本表除金额外无其他数值字段可判正负")
-    lrec("polars_sum_all_null_result", 0.0, "Polars sum 对全空组返回 0；旧口径因此将未知当成负样本")
-    lrec("groups_sum_nonpositive_but_any_positive", int(gw.filter((pl.col("amt_sum_observed") <= 0) & (pl.col("amt_max") > 0)).shape[0]),
-         "已观察合计<=0但至少一条金额>0 的组数")
+    lrec("groups_total_amt_nonnull", int(gw.filter(pl.col("total_amt").is_not_null()).shape[0]), "合计行金额非空的组数")
+    lrec("groups_total_amt_null", int(gw.filter(pl.col("total_amt").is_null()).shape[0]), "合计行金额为空的组数（金额不可判定）")
+    lrec("detail_rows_total", int(gf.filter(pl.col("item") != "合计").shape[0]), "明细行（非合计）总数")
+    lrec("groups_with_detail", int(gf.filter(pl.col("item") != "合计").select(["firm_id", "year"]).unique().height),
+         "含明细行的公司-年度组数")
+    # 关键核查：合计行与明细行金额是否重复（合计≈明细之和 或 明细含核心/非核心重复呈现）
+    tot_amt = gw.select(["firm_id", "year", "total_amt"])
+    det_sum = (gf.filter(pl.col("item") != "合计")
+                  .group_by(["firm_id", "year"]).agg(pl.col("amt").sum().alias("det_sum")))
+    m = tot_amt.join(det_sum, on=["firm_id", "year"], how="left")
+    both = m.filter(pl.col("total_amt").is_not_null() & pl.col("det_sum").is_not_null())
+    eq = both.filter((pl.col("total_amt") - pl.col("det_sum")).abs() < 0.01)
+    lrec("groups_total_and_detail_both_nonnull", both.height, "合计与明细都非空的组数")
+    lrec("groups_total_equals_detail_sum", eq.height, "合计金额==明细金额之和的组数")
+    lrec("groups_total_ne_detail_sum", both.height - eq.height, "合计金额≠明细之和的组数（含核心/非核心重复呈现）")
+    lrec("detail_dup_presentation", int(gf.filter(pl.col("item").str.contains("其中")).shape[0]),
+         "明细中含‘其中’子项的行数（父子重复呈现，说明明细不可直接加总）")
     lrec("field_dictionary_blank_means_zero", "未说明", "CSMAR 字段说明仅称‘明细项目本期增加额’，未说明空值=0")
     pl.DataFrame(la).write_csv(OUT_TABLES / "goodwill_label_amount_audit.csv")
 
@@ -228,24 +239,37 @@ def main():
                pl.col("ActPerform").cast(pl.Float64, strict=False).alias("act"),
            ]))
     n_vam0 = vam.shape[0]
+    # 完成率只在 commit 与 act 都完整（组内无缺失）且 commit_sum>0 时计算，缺失不当 0（终审修正）
     vam_g = (vam.group_by(["Symbol", "year"])
                 .agg([pl.col("commit").sum().alias("commit_sum"),
                       pl.col("act").sum().alias("act_sum"),
+                      pl.col("commit").is_not_null().sum().alias("commit_nonnull"),
                       pl.col("act").is_not_null().sum().alias("act_nonnull"),
-                      pl.len().alias("vam_count")])
+                      pl.len().alias("n_records")])
                 .with_columns([
-                    (pl.when(pl.col("commit_sum") > 0)
+                    pl.when((pl.col("commit_nonnull") == pl.col("n_records"))
+                            & (pl.col("act_nonnull") == pl.col("n_records"))
+                            & (pl.col("commit_sum") > 0))
                        .then(pl.col("act_sum") / pl.col("commit_sum"))
-                       .otherwise(None)).alias("vam_completion"),
+                       .otherwise(None).alias("vam_completion"),
                     pl.lit(1).cast(pl.Int8).alias("has_vam"),
+                    pl.col("n_records").cast(pl.Int32).alias("vam_count"),
+                    # 完整性标记：act 全空 / 部分空 / 完整
+                    pl.when(pl.col("act_nonnull") == 0).then(pl.lit("act_all_null"))
+                      .when(pl.col("act_nonnull") < pl.col("n_records")).then(pl.lit("act_partial_null"))
+                      .otherwise(pl.lit("act_complete")).alias("act_status"),
                 ])
-                .drop(["commit_sum", "act_sum", "act_nonnull"])
+                .drop(["commit_sum", "act_sum", "commit_nonnull", "act_nonnull", "n_records"])
                 .rename({"Symbol": "firm_id"}))
     n_vam_nan = vam_g.filter(pl.col("has_vam") == 1).filter(pl.col("vam_completion").is_null()).shape[0]
-    log(f"  原 {n_vam0} 行 → 聚合 {vam_g.shape[0]} 键；有对赌但完成率空: {n_vam_nan} 个公司-年")
+    n_act_allnull = int(vam_g.filter(pl.col("act_status") == "act_all_null").height)
+    n_act_partial = int(vam_g.filter(pl.col("act_status") == "act_partial_null").height)
+    log(f"  原 {n_vam0} 行 → 聚合 {vam_g.shape[0]} 键；完成率空 {n_vam_nan}（其中 act 全空 {n_act_allnull}、部分空 {n_act_partial}）")
     rec("vam", "rows_raw", n_vam0)
     rec("vam", "firm_years", vam_g.shape[0])
     rec("vam", "has_vam_but_completion_null", n_vam_nan)
+    rec("vam", "act_all_null_groups", n_act_allnull)
+    rec("vam", "act_partial_null_groups", n_act_partial)
 
     # ---- 5. 并购事件 ----
     log("\n[5] 并购事件：skiprows=2，按首次公告日归年 → merge_count（第 11 条口径标注）")
@@ -309,7 +333,7 @@ def main():
     rec("panel_base", "rows_potential_before_label_exclusion", smp_potential.shape[0])
     rec("panel_base", "rows_excluded_unknown_label", smp_potential.shape[0] - smp.shape[0])
 
-    # 不同金额缺失处理规则对潜在样本标签的影响（主口径=identifiable_label）
+    # 不同标签构造规则对潜在样本标签的影响（主口径=total_row_label）
     sens = []
     def add_sens(rule, description, labels, note=""):
         valid = labels.is_not_null()
@@ -322,30 +346,25 @@ def main():
                      "excluded_vs_potential": smp_potential.shape[0] - n,
                      "labels_changed_vs_old_on_retained": changed, "note": note})
     old_label = smp_potential["label"].fill_null(0)
-    add_sens("old_all_null_as_zero", "旧口径：全空组求和为0；部分缺失按已观察合计", old_label,
-             "将未知金额当负样本，不再采用")
-    add_sens("identifiable_label_main", "主口径：观察合计>0为正；完整记录合计<=0或无记录为负；其余未知剔除",
-             smp_potential["label"], "有记录但金额不可判定的不猜作0")
-    only_allnull_unknown = smp_potential.select(
-        pl.when(pl.col("label_status") == "unknown_all_null").then(None).otherwise(pl.col("label").fill_null(0)).alias("x")
+    add_sens("old_sum_all_rows", "旧口径：明细行+合计行求和>0判正、全空组求和为0当负", old_label,
+             "重复汇总，已废弃")
+    add_sens("total_row_label_main", "主口径：仅用合计行，合计>0为正、合计<=0为负、合计为空剔除",
+             smp_potential["label"], "不再把合计与明细重复相加")
+    # 合计行缺失时用明细行之和补（对比：看明细补全能否救回未知样本）
+    det_sum_full = (gf.filter(pl.col("item") != "合计")
+                      .group_by(["firm_id", "year"]).agg(pl.col("amt").sum().alias("det_sum")))
+    fill_by_detail = smp_potential.select(["firm_id", "year"]).join(det_sum_full, on=["firm_id", "year"], how="left")
+    fill_by_detail_label = smp_potential.select(
+        pl.when(pl.col("label").is_not_null()).then(pl.col("label"))
+          .when(pl.col("has_gw_record") == 1).then(
+              pl.when(fill_by_detail["det_sum"] > 0).then(pl.lit(1)).otherwise(pl.lit(0)))
+          .when(pl.col("has_gw_record") == 0).then(pl.lit(0))
+          .otherwise(None).cast(pl.Int8).alias("x")
     ).to_series()
-    add_sens("all_null_unknown_only", "仅全空组剔除；部分缺失且合计<=0仍判负", only_allnull_unknown,
-             "较宽松敏感性口径")
-    complete_only = smp_potential.select(
-        pl.when((pl.col("has_gw_record") == 1) & (pl.col("n_amount_null") > 0))
-          .then(None).otherwise(pl.col("label").fill_null(0)).alias("x")
-    ).to_series()
-    add_sens("complete_amount_only", "有记录组只要任一金额为空即剔除；无记录仍按0", complete_only,
-             "最严格完整性口径，可能引入选择偏差")
-    any_positive = smp_potential.select(
-        (pl.when((pl.col("has_gw_record") == 1) & (pl.col("amt_max") > 0)).then(pl.lit(1))
-           .when((pl.col("has_gw_record") == 1) & (pl.col("n_amount_nonnull") > 0)).then(pl.lit(0))
-           .when(pl.col("has_gw_record") == 0).then(pl.lit(0)).otherwise(None).cast(pl.Int8).alias("x"))
-    ).to_series()
-    add_sens("any_observed_positive", "任一已观察金额>0即正；全空组剔除；其余非正观察判负", any_positive,
-             "用于评估净额求和与任一正值规则差异")
+    add_sens("total_row_then_detail_fill", "合计为空时用明细行之和补；无记录仍按0", fill_by_detail_label,
+             "明细存在父子/核心-非核心重复，补全可能有偏差，仅作对照")
     pl.DataFrame(sens).write_csv(OUT_TABLES / "goodwill_label_sensitivity.csv")
-    log("\n标签金额缺失处理口径对照:\n", pl.DataFrame(sens))
+    log("\n标签构造口径对照:\n", pl.DataFrame(sens))
 
     # ---- 8. 当年派生比率（在报告年度 y 上计算；预测对齐在 03） ----
     log("\n[8] 当年派生指标（分母有效性检查：分母<=0 置空）")
@@ -375,63 +394,54 @@ def main():
     df = df.sort(["firm_id", "year"])
     smp = df.filter((pl.col("in_sample") == 1) & pl.col("label").is_not_null())
 
-    # ---- 8b. 部分缺失正样本判定审计（终审问题3） ----
-    # 主口径：观察合计>0 即判正（不论金额是否完整）。需审计：建模样本中 positive_complete 与
-    # positive_partial 各多少；部分缺失组若缺失记录全为负，完整合计是否可能翻负（从而误判正）。
-    log("\n[8b] 部分缺失正样本判定审计")
+    # ---- 8b. 标签正样本构成审计（终审修正：只用合计行，无“部分缺失”概念） ----
+    # 主口径：合计行金额>0 即判正（金额确定，无明细缺失问题）。审计合计行金额的确定性与
+    # 正样本构成，以及新口径相对旧口径（明细求和）的正样本差异。
+    log("\n[8b] 标签正样本构成审计（合计行口径）")
     pa = []
     def prec(metric, value, note=""):
         pa.append({"metric": metric, "value": value, "note": note})
-    n_pos_complete = int(smp.filter(pl.col("label_status") == "positive_complete").height)
-    n_pos_partial = int(smp.filter(pl.col("label_status") == "positive_partial").height)
-    prec("modeling_positives_total", int(smp["label"].sum()), "建模样本正样本总数")
-    prec("modeling_positive_complete", n_pos_complete, "正样本中金额完整（positive_complete）")
-    prec("modeling_positive_partial", n_pos_partial, "正样本中金额部分缺失（positive_partial）")
-    prec("modeling_positive_partial_rate", round(n_pos_partial / max(int(smp["label"].sum()), 1), 4),
-         "部分缺失占正样本比例")
-    # 部分缺失正样本：已观察合计>0，但缺失金额若全为负，完整合计 = 已观察合计 + 缺失负值，可能翻负。
-    # 保守下界：完整合计最坏情形 = amt_sum_observed + (缺失条数 × 最小可能负值)。原始金额无下界说明，
-    # 故用"已观察正合计是否足够大"无法严格保证；改为统计部分缺失正样本的已观察合计分布与缺失条数。
-    pos_partial_rows = smp.filter(pl.col("label_status") == "positive_partial")
-    if pos_partial_rows.height > 0:
-        prec("partial_pos_amt_sum_median", float(pos_partial_rows["amt_sum_observed"].median()),
-             "部分缺失正样本已观察合计中位数")
-        prec("partial_pos_amt_sum_min", float(pos_partial_rows["amt_sum_observed"].min()),
-             "部分缺失正样本已观察合计最小值")
-        prec("partial_pos_n_null_median", float(pos_partial_rows["n_amount_null"].median()),
-             "部分缺失正样本缺失条数中位数")
-        prec("partial_pos_n_null_max", int(pos_partial_rows["n_amount_null"].max()),
-             "部分缺失正样本缺失条数最大值")
-    # 原始金额负数含义核实：66 条负金额记录（冲回/调整），数量少、金额占比小
-    n_neg = int(gf.filter(pl.col("amt") < 0).height)
-    neg_abs = float(gf.filter(pl.col("amt") < 0)["amt"].abs().sum())
-    pos_abs = float(gf.filter(pl.col("amt") > 0)["amt"].sum())
-    prec("raw_negative_rows", n_neg, "原始金额<0 的记录数（可能为冲回/调整）")
-    prec("raw_negative_abs_sum", round(neg_abs, 2), "负金额绝对值合计")
-    prec("raw_positive_sum", round(pos_abs, 2), "正金额合计")
-    prec("negative_abs_to_positive_ratio", round(neg_abs / max(pos_abs, 1e-9), 6), "负金额绝对值/正金额合计")
-    # 两种判定规则敏感性（在标签敏感性表之外，聚焦正样本口径）
-    prec("rule_any_observed_positive_positives", int(smp["label"].sum()),
-         "主口径（观察合计>0 即正）正样本数")
-    # 完整才判正：金额完整且合计>0 才正；部分缺失组即使观察合计>0 也判负（更保守）
-    strict_pos = int(smp.filter(pl.col("label_status") == "positive_complete").height)
-    prec("rule_complete_only_positives", strict_pos,
-         "严格口径（仅金额完整且合计>0 判正）正样本数")
-    prec("rule_diff_positives", int(smp["label"].sum()) - strict_pos,
-         "两口径正样本差（= 部分缺失判正数）")
-    # 两类正样本的年份分布（终审要求：positive_complete / positive_partial 按年）
+    n_pos = int(smp["label"].sum())
+    n_neg = int(smp.filter(pl.col("label") == 0).height)
+    prec("modeling_positives_total", n_pos, "建模样本正样本总数")
+    prec("modeling_negatives_total", n_neg, "建模样本负样本总数")
+    prec("modeling_positive_rate", round(n_pos / max(smp.height, 1), 4), "正样本率")
+    # 合计行金额缺失 → 金额不可判定 → 剔除（不再当负样本）
+    n_unknown_total_null = int(smp_potential.filter(pl.col("label_status") == "unknown_total_null").height)
+    prec("potential_unknown_total_null", n_unknown_total_null, "潜在样本中合计行为空的组数（剔除）")
+    # 正样本的合计金额分布
+    pos_rows = smp.filter(pl.col("label") == 1)
+    if pos_rows.height > 0:
+        prec("positive_total_amt_median", float(pos_rows["impair_amt"].median()), "正样本合计金额中位数")
+        prec("positive_total_amt_min", float(pos_rows["impair_amt"].min()), "正样本合计金额最小值")
+        prec("positive_total_amt_p25", float(pos_rows["impair_amt"].quantile(0.25)), "正样本合计金额P25")
+    # 原始金额负数含义核实（在合计行中）
+    n_neg_total = int(tot.filter(pl.col("total_amt") < 0).height)
+    neg_abs_total = float(tot.filter(pl.col("total_amt") < 0)["total_amt"].abs().sum())
+    pos_abs_total = float(tot.filter(pl.col("total_amt") > 0)["total_amt"].sum())
+    prec("total_row_negative_count", n_neg_total, "合计行金额<0 的组数（可能为冲回/调整）")
+    prec("total_row_negative_abs_sum", round(neg_abs_total, 2), "合计行负金额绝对值合计")
+    prec("total_row_positive_sum", round(pos_abs_total, 2), "合计行正金额合计")
+    prec("total_row_negative_abs_to_positive_ratio", round(neg_abs_total / max(pos_abs_total, 1e-9), 6),
+         "合计行负金额绝对值/正金额合计")
+    # 旧口径（明细求和）正样本数 vs 新口径（合计行）正样本数
+    det_sum_full = (gf.filter(pl.col("item") != "合计")
+                      .group_by(["firm_id", "year"]).agg(pl.col("amt").sum().alias("det_sum")))
+    old_label_series = smp_potential.select(["firm_id", "year"]).join(det_sum_full, on=["firm_id", "year"], how="left")["det_sum"]
+    old_pos = int((old_label_series.fill_null(0) > 0).sum())
+    prec("old_sum_based_positives", old_pos, "旧口径（合计+明细求和>0）正样本数")
+    prec("new_total_based_positives", n_pos, "新口径（合计行>0）正样本数")
+    prec("old_new_pos_diff", old_pos - n_pos, "旧口径-新口径正样本差（重复汇总导致的虚增）")
+    # 正样本按年分布（合计行口径）
     pos_by_year = (smp.filter(pl.col("label") == 1)
                      .group_by("year")
-                     .agg([
-                         pl.col("label_status").filter(pl.col("label_status") == "positive_complete").len().alias("positive_complete"),
-                         pl.col("label_status").filter(pl.col("label_status") == "positive_partial").len().alias("positive_partial"),
-                     ])
+                     .agg([pl.len().alias("positives")])
                      .with_columns(pl.lit(int(smp["label"].sum())).alias("total_positives"))
                      .sort("year"))
-    pos_by_year.write_csv(OUT_TABLES / "goodwill_positive_partial_by_year.csv")
-    pl.DataFrame(pa).write_csv(OUT_TABLES / "goodwill_positive_partial_audit.csv")
-    log("  部分缺失正样本审计:\n", pl.DataFrame(pa))
-    log("  两类正样本年份分布（goodwill_positive_partial_by_year）:\n", pos_by_year)
+    pos_by_year.write_csv(OUT_TABLES / "goodwill_positive_by_year.csv")
+    pl.DataFrame(pa).write_csv(OUT_TABLES / "goodwill_label_composition_audit.csv")
+    log("  正样本构成审计:\n", pl.DataFrame(pa))
+    log("  正样本按年分布（goodwill_positive_by_year）:\n", pos_by_year)
 
     # ---- 8c. 标签可判定 vs 不可判定样本选择偏差对比（终审问题4） ----
     log("\n[8c] 标签可判定 vs 不可判定样本对比（选择偏差）")

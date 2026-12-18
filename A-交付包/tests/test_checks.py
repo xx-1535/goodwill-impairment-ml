@@ -37,31 +37,37 @@ def main():
     check(f1.select(["firm_id", "year"]).is_duplicated().sum() == 0, "features_t1 (firm_id, year) 唯一")
 
     print("== 2. 样本框 ==")
-    check(smp.shape[0] == 12354, f"panel_sample 行数 12354（实际 {smp.shape[0]}）")
+    check(smp.shape[0] == 12373, f"panel_sample 行数 12373（实际 {smp.shape[0]}）")
     check(int(smp["label"].sum()) == 5803, f"样本框正样本 5803（实际 {int(smp['label'].sum())}）")
     check(set(smp["year"].unique().to_list()) == set(range(2016, 2024)), "样本年份 2016–2023")
-    # 标签金额缺失专项审计：主口径应剔除未知标签，未知=0
+    # 标签构造口径（终审修正：只用合计行，不重复汇总）
     gw_sens = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_sensitivity.csv")
-    gw_main = gw_sens.filter(pl.col("rule") == "identifiable_label_main")
-    check(gw_main["sample_rows"][0] == 12354, f"主口径样本 12354（实际 {gw_main['sample_rows'][0]}）")
+    gw_main = gw_sens.filter(pl.col("rule") == "total_row_label_main")
+    check(gw_main["sample_rows"][0] == 12373, f"主口径样本 12373（实际 {gw_main['sample_rows'][0]}）")
     check(gw_main["positives"][0] == 5803, f"主口径正样本 5803（实际 {gw_main['positives'][0]}）")
-    check(gw_main["excluded_vs_potential"][0] == 4008, f"剔除未知标签 4008（实际 {gw_main['excluded_vs_potential'][0]}）")
+    check(gw_main["excluded_vs_potential"][0] == 3989, f"剔除未知标签 3989（实际 {gw_main['excluded_vs_potential'][0]}）")
     gw_amt = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_amount_audit.csv")
     amt_map = dict(zip(gw_amt["metric"].cast(pl.String).to_list(), gw_amt["value"].to_list()))
     check(float(amt_map["raw_amount_null_rate"]) > 0.5, "原始金额字段空值率 > 50%（存在大量缺失，须专项处理）")
-    check(int(float(amt_map["groups_amount_all_null"])) > 0, "存在金额全空的公司-年度组（不能未经验证当 0）")
-    # 部分缺失正样本审计：主口径正样本含部分缺失组，负数占比应极低
-    pp = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_positive_partial_audit.csv")
-    pp_map = dict(zip(pp["metric"].cast(pl.String).to_list(), pp["value"].to_list()))
-    check(int(float(pp_map["modeling_positives_total"])) == 5803, "正样本总数 5803（部分缺失审计）")
-    check(int(float(pp_map["modeling_positive_complete"])) + int(float(pp_map["modeling_positive_partial"])) == 5803,
-          "正样本 = complete + partial（3023 + 2780）")
-    check(float(pp_map["negative_abs_to_positive_ratio"]) < 0.01, "负金额占比 < 1%（冲回调整可忽略）")
-    # 两类正样本年份分布表：complete+partial 每年合计 = 正样本数，且跨年一致
-    pyy = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_positive_partial_by_year.csv")
-    check(pyy.shape[0] == 8, "年份分布覆盖 2016–2023 共 8 年")
-    check((pyy["positive_complete"] + pyy["positive_partial"]).sum() == 5803,
-          "年份分布 complete+partial 合计 = 5803")
+    # 合计行不重复汇总：合计行每组唯一、合计≈明细之和（含核心/非核心重复）
+    check(int(float(amt_map["total_rows_dup_firm_year"])) == 0, "同一公司-年度合计行唯一（重复 0 组）")
+    check(int(float(amt_map["total_rows"])) == 12980, "合计行总数 12980")
+    check(int(float(amt_map["detail_dup_presentation"])) >= 0, "明细含'其中'子项（父子重复呈现）已统计")
+    check(int(float(amt_map["groups_total_amt_null"])) == 6420, "合计行为空的组 6420（金额不可判定，剔除）")
+    # 正样本构成审计（合计行口径，不再有"部分缺失"概念）
+    comp = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_composition_audit.csv")
+    comp_map = dict(zip(comp["metric"].cast(pl.String).to_list(), comp["value"].to_list()))
+    check(int(float(comp_map["modeling_positives_total"])) == 5803, "正样本总数 5803（构成审计）")
+    check(int(float(comp_map["modeling_negatives_total"])) == 6570, "负样本总数 6570")
+    check(float(comp_map["total_row_negative_abs_to_positive_ratio"]) < 0.01, "合计行负金额占比 < 1%")
+    # 新旧口径正样本差应很小（合计行口径更准确，旧明细求和会漏判"合计行>0但明细缺失"的组）
+    old_pos = int(float(comp_map["old_sum_based_positives"]))
+    new_pos = int(float(comp_map["new_total_based_positives"]))
+    check(abs(old_pos - new_pos) <= 50, f"新旧口径正样本数接近（旧 {old_pos} vs 新 {new_pos}，差 {old_pos - new_pos}）")
+    # 正样本按年分布表：覆盖 2016-2023 共 8 年
+    pyy = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_positive_by_year.csv")
+    check(pyy.shape[0] == 8, "正样本年份分布覆盖 2016–2023 共 8 年")
+    check(int(pyy["positives"].sum()) == 5803, "正样本年份分布合计 = 5803")
     # 选择偏差对比表存在且含关键变量
     sb = pl.read_csv(ROOT / "outputs" / "tables" / "goodwill_label_selection_bias.csv")
     sb_vars = set(sb["variable"].to_list())
@@ -71,13 +77,13 @@ def main():
     print("== 3. 无泄漏：特征命名只含 t-1 / t-2 后缀 ==")
     feat1 = [c for c in f1.columns if c not in ("firm_id", "year", "label")]
     ok1 = all(c.endswith("_t1") or c.endswith("_t1_3yr") for c in feat1)
-    check(ok1 and len(feat1) == 40, f"features_t1 的 {len(feat1)} 个特征全部是 t-1 对齐")
+    check(ok1 and len(feat1) == 38, f"features_t1 的 {len(feat1)} 个特征全部是 t-1 对齐（38=19 变量×2）")
     feat2 = [c for c in f2.columns if c not in ("firm_id", "year", "label")]
-    check(all(c.endswith("_t2") or c.endswith("_t2_3yr") for c in feat2) and len(feat2) == 40,
+    check(all(c.endswith("_t2") or c.endswith("_t2_3yr") for c in feat2) and len(feat2) == 38,
           f"features_t2 的 {len(feat2)} 个特征全部是 t-2 对齐")
     ind_t1 = [c for c in t1_tree.columns if c.endswith("_isna")]
     ind_t2 = [c for c in pl.read_parquet(DATA_PROCESSED / "features_t2_tree.parquet").columns if c.endswith("_isna")]
-    check(len(ind_t1) == 40 and len(ind_t2) == 40,
+    check(len(ind_t1) == 38 and len(ind_t2) == 38,
           f"缺失指示列对全部特征统一生成（t1 {len(ind_t1)} 个、t2 {len(ind_t2)} 个）")
 
     print("== 4. 对齐正确性：roa_t1(t) == roa(t-1)，3yr 均值 ===")
@@ -99,7 +105,7 @@ def main():
     print("== 5. 缩尾/标准化仅用训练年 ==")
     import pandas as pd
     pp = pd.read_csv(ROOT / "outputs" / "tables" / "preprocess_params_t1.csv")
-    check(len(pp) == 40, f"preprocess_params_t1 覆盖 40 个特征（实际 {len(pp)}）")
+    check(len(pp) == 38, f"preprocess_params_t1 覆盖 38 个特征（实际 {len(pp)}）")
     check(pp["winsor_lo"].notna().all(), "缩尾下界均已拟合（训练年）")
     check(t1_lr.select([c for c in t1_lr.columns if c not in ("firm_id", "year", "label", "split")]
                        ).null_count().to_series().sum() == 0, "LR 输入无缺失")
@@ -115,7 +121,7 @@ def main():
 
     print("== 7. 预测文件可用 ==")
     pred = pl.read_parquet(OUT_PRED / "test_predictions.parquet")
-    check(pred.shape[0] == 3381, f"test_predictions 行数 3381（实际 {pred.shape[0]}）")
+    check(pred.shape[0] == 3384, f"test_predictions 行数 3384（实际 {pred.shape[0]}）")
     check(pred["prob_main"].min() >= 0 and pred["prob_main"].max() <= 1, "概率在 [0,1]")
     check(pred.select(["firm_id", "year"]).is_duplicated().sum() == 0, "预测 (firm_id, year) 唯一")
 

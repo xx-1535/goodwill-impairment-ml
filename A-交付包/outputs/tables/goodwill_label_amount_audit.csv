@@ -10,12 +10,15 @@ filtered_amount_null_rate,0.595638,筛选后金额空值比例
 amount_positive_rows,17136,筛选后金额>0 的记录数
 amount_zero_rows,1061,筛选后金额=0 的记录数
 amount_negative_rows,66,筛选后金额<0 的记录数（含义待核实）
+total_rows,12980,FN_Fn01501=合计 的行数
+total_rows_dup_firm_year,0,同一公司-年度多条合计行的组数（须为0）
 firm_year_groups,12980,筛选后公司-年度组数
-groups_amount_complete,3639,组内金额全部非空
-groups_amount_partial,2924,组内金额部分为空
-groups_amount_all_null,6417,组内金额全部为空
-all_null_group_rows,18446,金额全空组对应原始筛选行数
-all_null_group_with_other_nonnull,18446,金额全空但单位名称/事项非空的行数；本表除金额外无其他数值字段可判正负
-polars_sum_all_null_result,0,Polars sum 对全空组返回 0；旧口径因此将未知当成负样本
-groups_sum_nonpositive_but_any_positive,2,已观察合计<=0但至少一条金额>0 的组数
+groups_total_amt_nonnull,6560,合计行金额非空的组数
+groups_total_amt_null,6420,合计行金额为空的组数（金额不可判定）
+detail_rows_total,32185,明细行（非合计）总数
+groups_with_detail,12932,含明细行的公司-年度组数
+groups_total_and_detail_both_nonnull,6544,合计与明细都非空的组数
+groups_total_equals_detail_sum,6535,合计金额==明细金额之和的组数
+groups_total_ne_detail_sum,9,合计金额≠明细之和的组数（含核心/非核心重复呈现）
+detail_dup_presentation,43,明细中含‘其中’子项的行数（父子重复呈现，说明明细不可直接加总）
 field_dictionary_blank_means_zero,未说明,CSMAR 字段说明仅称‘明细项目本期增加额’，未说明空值=0

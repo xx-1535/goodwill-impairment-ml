@@ -36,25 +36,22 @@ def rec(cid, name, ok, detail):
     print(f"[{'PASS' if ok else 'FAIL'}] {cid} {name} :: {detail}")
 
 
-# ---------- C1 原始商誉表 ----------
+# ---------- C1 原始商誉表（只用"合计"行构造标签） ----------
 _gcols = pd.read_excel(RAW / "商誉(1)" / "FN_FN015.xlsx", header=None, nrows=1, dtype=str).iloc[0].tolist()
 g = pd.read_excel(RAW / "商誉(1)" / "FN_FN015.xlsx", header=None, skiprows=3, names=_gcols, dtype=str)
 g["stkcd"] = g["stkcd"].astype(str).str.zfill(6)
 g["year"] = g["accper"].astype(str).str[:4].astype(int)
 g["amt"] = pd.to_numeric(g["FN_Fn01503"], errors="coerce")
+g["item"] = g["FN_Fn01501"].astype(str).str.strip()
 g1 = g[(g["typrep"].astype(str).str.strip() == "1") & (pd.to_numeric(g["Category"], errors="coerce") == 2)].copy()
-# 主口径：按公司-年度聚合，区分"金额非空数 / 总记录数 / 合计 / 最大值"
-grp = g1.groupby(["stkcd", "year"]).agg(
-    n_records=("amt", "size"), n_nonnull=("amt", "count"), amt_sum=("amt", "sum"), amt_max=("amt", "max")).reset_index()
-# 正 = 观察合计 > 0；负 = 金额完整（n_nonnull==n_records）且合计 <= 0；其余为未知（剔除）
-grp["label"] = np.where(grp["amt_sum"] > 0, 1,
-                        np.where(grp["n_nonnull"] == grp["n_records"], 0, np.nan))
-grp = grp.dropna(subset=["label"])
-ev = grp[["stkcd", "year", "label"]].rename(columns={"label": "amt"})
-ev_pos = ev[ev["amt"] > 0]
-n_ev_all, n_ev_pos = len(ev), len(ev_pos)
-rec("C1", "原始商誉表独立重算（typrep=1, Category=2，观察合计>0 判正）", n_ev_pos == 6315,
-    f"可判标签公司-年 {n_ev_all}，正事件 {n_ev_pos}（期望 6315，全样本可判正事件；未知标签 6442 组不判正）")
+# 主口径（终审修正）：只用"合计"行，正=合计>0，负=合计<=0，合计为空=未知剔除
+tot = g1[g1["item"] == "合计"][["stkcd", "year", "amt"]].rename(columns={"amt": "total_amt"}).copy()
+tot["label"] = np.where(tot["total_amt"] > 0, 1, np.where(tot["total_amt"] <= 0, 0, np.nan))
+n_total_rows = len(tot)
+n_total_null = int(tot["total_amt"].isna().sum())
+n_pos_total = int((tot["label"] == 1).sum())
+rec("C1", "原始商誉表独立重算（只用合计行；合计>0 判正）", n_total_rows == 12980 and n_total_null == 6420 and n_pos_total == 6315,
+    f"合计行总数 {n_total_rows}（期望 12980），金额为空 {n_total_null}（期望 6420），正事件 {n_pos_total}（期望 6315）")
 
 # ---------- C2 样本框独立重算 ----------
 bs = pl.read_csv(RAW / "资产负债表" / "FS_Combas.csv", schema_overrides={"Stkcd": pl.String})
@@ -67,17 +64,19 @@ bs = (bs.filter((pl.col("Typrep") == "A") & pl.col("Accper").str.ends_with("12-3
 bs = bs.with_columns(pl.col("goodwill").shift(1).over("Stkcd").alias("gw_prev"),
                      (pl.col("year") - pl.col("year").shift(1).over("Stkcd")).alias("gap"))
 samp = bs.filter((pl.col("gw_prev") > 0) & (pl.col("gap") == 1) & (pl.col("year") >= 2016) & (pl.col("year") <= 2023))
-# 主口径标签：可判标签（正=观察合计>0，负=金额完整且合计<=0）；无记录=0（A1 假设）
-lab = pl.from_pandas(ev[["stkcd", "year", "amt"]]).rename({"stkcd": "Stkcd"}).with_columns(
-    (pl.col("amt") > 0).cast(pl.Int8).alias("raw_label")).select(["Stkcd", "year", "raw_label"])
-# 有商誉记录（含不可判定）的键集合 = g1 明细层去重；无记录的公司-年记 0
-rec_keys = pl.from_pandas(g1[["stkcd", "year"]].drop_duplicates()).rename({"stkcd": "Stkcd"}).with_columns(
+# 主口径标签：只用"合计"行，正=合计>0，负=合计<=0，合计为空=未知剔除；无记录=0（A1）
+lab = (pl.from_pandas(tot[["stkcd", "year", "label"]].dropna(subset=["label"]))
+         .rename({"stkcd": "Stkcd"})
+         .with_columns(pl.col("label").cast(pl.Int8).alias("raw_label"))
+         .select(["Stkcd", "year", "raw_label"]))
+# 有合计行记录的键集合（含金额为空不可判定的组）＝全部合计行键
+rec_keys = pl.from_pandas(tot[["stkcd", "year"]].drop_duplicates()).rename({"stkcd": "Stkcd"}).with_columns(
     pl.lit(1).cast(pl.Int8).alias("has_rec"))
 samp2 = samp.join(lab, on=["Stkcd", "year"], how="left").join(rec_keys, on=["Stkcd", "year"], how="left")
 samp2 = samp2.with_columns(
     pl.when(pl.col("raw_label").is_not_null()).then(pl.col("raw_label"))
       .when(pl.col("has_rec").is_null()).then(pl.lit(0))   # 无商誉记录 → 未发生减值（A1）
-      .otherwise(None).alias("label"))                       # 有记录但金额不可判定 → 未知，剔除
+      .otherwise(None).alias("label"))                       # 有合计行但金额为空 → 未知，剔除
 samp3 = samp2.filter(pl.col("label").is_not_null())
 n_row, n_pos = samp3.height, int(samp3["label"].sum())
 ps = pl.read_parquet(INTERIM / "panel_sample.parquet")
@@ -85,8 +84,8 @@ key_self = set(zip(samp3["Stkcd"].to_list(), samp3["year"].to_list()))
 key_saved = set(zip(ps["firm_id"].to_list(), ps["year"].to_list()))
 same_keys = key_self == key_saved
 saved_pos = int(ps["label"].sum())
-rec("C2", "样本框独立重算（年初商誉>0, gap==1, 2016–2023；主口径标签）",
-    n_row == 12354 and n_pos == 5803 and same_keys and saved_pos == 5803,
+rec("C2", "样本框独立重算（年初商誉>0, gap==1, 2016–2023；合计行标签）",
+    n_row == 12373 and n_pos == 5803 and same_keys and saved_pos == 5803,
     f"独立重算 {n_row} 行 / 正样本 {n_pos}；落盘 panel_sample {ps.height} 行 / 正样本 {saved_pos}；键集合完全一致={same_keys}")
 
 # ---------- C3 随机抽 3 个正样本回原始表 ----------
@@ -96,12 +95,12 @@ pick = pos_rows.iloc[rng.choice(len(pos_rows), 3, replace=False)]
 ok3, det3 = True, []
 for _, r in pick.iterrows():
     fid, yr = r["firm_id"], int(r["year"])
-    sub = g1[(g1["stkcd"] == fid) & (g1["year"] == yr)]
-    s_amt = float(sub["amt"].sum())
+    sub = tot[(tot["stkcd"] == fid) & (tot["year"] == yr)]
+    s_amt = float(sub["total_amt"].sum())
     ok = (len(sub) > 0) and (s_amt > 0)
     ok3 = ok3 and ok
-    det3.append(f"({fid},{yr})→原始表{len(sub)}行/Category=2/本期增加合计={s_amt:,.0f}/label={int(ok)}")
-rec("C3", "随机抽 3 个正样本回原始商誉表核对", ok3, "；".join(det3))
+    det3.append(f"({fid},{yr})→合计行金额={s_amt:,.0f}/label={int(ok)}")
+rec("C3", "随机抽 3 个正样本回原始商誉表（合计行）核对", ok3, "；".join(det3))
 
 # ---------- C4 特征命名与时点 ----------
 f1 = pl.read_parquet(PROC / "features_t1.parquet")
@@ -111,10 +110,10 @@ feat_names = set(flist["feature"])
 base_cols = {"firm_id", "year", "label", "split"}
 t1_cols = set(f1.columns) - base_cols
 t1_feats = {c for c in t1_cols if not c.endswith("_isna")}
-name_ok = all(("_t1" in c) for c in t1_feats) and len(t1_feats) == 40
+name_ok = all(("_t1" in c) for c in t1_feats) and len(t1_feats) == 38
 t2_cols = set(f2.columns) - base_cols
 t2_feats = {c for c in t2_cols if not c.endswith("_isna")}
-name2_ok = all(("_t2" in c) for c in t2_feats) and len(t2_feats) == 40
+name2_ok = all(("_t2" in c) for c in t2_feats) and len(t2_feats) == 38
 # 逐行核对 roa_t1(t) == roa(t-1)（用 panel_base 的年度 roa 独立重算）
 pb = pl.read_parquet(INTERIM / "panel_base.parquet").sort(["firm_id", "year"])
 pb = pb.with_columns(
@@ -168,7 +167,7 @@ for _, row in pp.iterrows():
 ok5 = max_lo_diff < 1e-6 and max_hi_diff < 1e-6 and max_med_diff < 1e-6 and max_mean_diff < 1e-6 \
       and max_std_diff < 1e-6 and n_diff_all > 0
 rec("C5", "缩尾/标准化参数仅训练年拟合（独立重算比对）", ok5,
-    f"40 特征重算：lo 最大差 {max_lo_diff:.1e}，hi {max_hi_diff:.1e}，median {max_med_diff:.1e}，"
+    f"38 特征重算：lo 最大差 {max_lo_diff:.1e}，hi {max_hi_diff:.1e}，median {max_med_diff:.1e}，"
     f"mean {max_mean_diff:.1e}，std {max_std_diff:.1e}；若用全样本分位，{n_diff_all} 个特征下界会不同（证明不是全样本拟合）")
 
 # ---------- C6 切分 ----------

@@ -35,7 +35,5 @@ has_vam_t1,ma,has_vam,lag1,t-1
 has_vam_t1_3yr,ma,has_vam,roll3,t-1..t-3
 vam_count_t1,ma,vam_count,lag1,t-1
 vam_count_t1_3yr,ma,vam_count,roll3,t-1..t-3
-vam_completion_t1,ma,vam_completion,lag1,t-1
-vam_completion_t1_3yr,ma,vam_completion,roll3,t-1..t-3
 merge_count_t1,ma,merge_count,lag1,t-1
 merge_count_t1_3yr,ma,merge_count,roll3,t-1..t-3

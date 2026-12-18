@@ -1,7 +1,7 @@
 ======================================================================
 07 导出交接物
 ======================================================================
-主模型: {'main_model': 'lgbm', 'val_pr_auc': 0.84116, 'test_pr_auc': 0.82201, 'rule': 'val PR-AUC 最高者为主模型，另一树模型作稳健性对照；LR 为可解释基线'}
-test_predictions: 3381 行 × 7 列 → C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\outputs\predictions\test_predictions.parquet
-shap_input: 3381 行 × 84 列; background: 200 行
+主模型: {'main_model': 'lgbm', 'val_pr_auc': 0.83984, 'test_pr_auc': 0.8188, 'rule': 'val PR-AUC 最高者为主模型，另一树模型作稳健性对照；LR 为可解释基线'}
+test_predictions: 3384 行 × 7 列 → C:\Users\xuqiaoyun\Desktop\经济金融机器学习\小组论文\A-交付包\outputs\predictions\test_predictions.parquet
+shap_input: 3384 行 × 80 列; background: 200 行
 feature_importance.csv 已合并（xgb/lgbm）

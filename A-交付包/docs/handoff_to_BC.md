@@ -8,14 +8,14 @@
 | 主模型（LightGBM） | `outputs/models/lgbm_full_t1.txt` | 因路径含中文用 `model_to_string()` 写出；读取：`lgb.Booster(model_str=open(path,encoding='utf-8').read())` |
 | 稳健性对照（XGBoost） | `outputs/models/xgb_full_t1.json` | 用 `xgboost.XGBClassifier().load_model(path)` 加载 |
 | 基线（LR） | `outputs/models/lr_full_t1.joblib` | `joblib.load`；输入必须是 `features_t1_lr.parquet` 的标准化列（列顺序见模型特征） |
-| SHAP 输入矩阵 | `outputs/predictions/shap_input_t1_tree.parquet` | test 行（3381）× (firm_id, year, label, split + 40 特征 + 40 缺失指示)；含 NaN，XGB/LGBM 原生支持 |
+| SHAP 输入矩阵 | `outputs/predictions/shap_input_t1_tree.parquet` | test 行（3384）× (firm_id, year, label, split + 38 特征 + 38 缺失指示)；含 NaN，XGB/LGBM 原生支持 |
 | 背景样本 | `outputs/predictions/shap_background_t1_tree.parquet` | train 随机 200 行的特征矩阵（不含 id） |
 | 逐样本预测 | `outputs/predictions/test_predictions.parquet` | `firm_id, year, label, prob_lr, prob_xgb, prob_lgbm, prob_main` |
 | 特征分组 | `outputs/tables/feature_list.csv` | `feature, group(financial/governance/ma), source_var, kind(lag1/roll3), available`；做"治理组/文本组边际贡献"时按 group 汇总 SHAP 值 |
 | 重要性（备用对比） | `outputs/tables/feature_importance.csv` | xgb 与 lgbm 的 gain/weight 重要性并排 |
 
 **注意**
-- 模型在 `features_t1_tree.parquet` 的列顺序上训练；喂给 SHAP 时列名与顺序须与 `shap_input_t1_tree.parquet` 一致（去掉 `firm_id/year/label/split` 后的 80 列，即 40 特征 + 40 缺失指示）。
+- 模型在 `features_t1_tree.parquet` 的列顺序上训练；喂给 SHAP 时列名与顺序须与 `shap_input_t1_tree.parquet` 一致（去掉 `firm_id/year/label/split` 后的 76 列，即 38 特征 + 38 缺失指示）。
 - 文本特征接入方式：B 产出 `(firm_id, year)` 唯一的文本特征表（如 `goodwill_text_risk`、`neg_tone`、`uncertainty`），与 `features_t1.parquet` 按 `(firm_id, year)` left join（`validate="m:1"`）后，用 `03`/`04` 同一套训练年缩尾/标准化规则重跑 `04`→`05`→`06` 即可得到"含文本"模型；文本特征同样必须只用 t−1 及更早披露的年报。
 - SHAP 重点看：商誉规模类特征（`gw_na_t1_3yr`、`gw_ta_t1_3yr`、`ln_goodwill_t1(_3yr)`）与缺失指示列（`audit_t1_3yr_isna` 等）见 `reports/A_结果摘要.md` §6。
 
@@ -33,10 +33,10 @@
 | 稳定性（Bootstrap 95% CI，B=1000） | `outputs/tables/metrics_bootstrap.csv` |
 | LGBM 学习率敏感性 | `outputs/tables/metrics_lgbm_lr_sensitivity.csv` |
 | 消融（val/test 宽表，含边际增量） | `outputs/tables/metrics_ablation_wide.csv` |
-| 敏感性（剔除 vam_completion） | `outputs/tables/metrics_sensitivity_vam.csv` |
+| 敏感性（加回 vam_completion） | `outputs/tables/metrics_sensitivity_vam.csv` |
 | 未核实样本敏感性 | `outputs/tables/metrics_unverified_sensitivity.csv` |
-| 标签金额缺失审计 | `outputs/tables/goodwill_label_amount_audit.csv`、`goodwill_label_sensitivity.csv` |
-| 部分缺失正样本审计 | `outputs/tables/goodwill_positive_partial_audit.csv` |
+| 标签合计行金额审计 | `outputs/tables/goodwill_label_amount_audit.csv`、`goodwill_label_composition_audit.csv`、`goodwill_label_sensitivity.csv` |
+| 正样本构成审计 | `outputs/tables/goodwill_positive_by_year.csv` |
 | 标签选择偏差对比 | `outputs/tables/goodwill_label_selection_bias.csv` |
 | 不加权 LR 系数（经济解释） | `outputs/tables/coef_lr_unweighted.csv` |
 | 第一大股东去重审计 | `outputs/tables/top1_dedup_audit.csv` |
@@ -46,4 +46,4 @@
 | 文字可直接抄 | `reports/A_结果摘要.md` |
 | 审计与口径 | `docs/data_audit.md`、`docs/data_dictionary.md` |
 
-**写作必带的三句话**：① 样本框=年初商誉>0，建模样本 12354 公司-年/5803 正样本（46.97%，剔除金额不可判定 4008）；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比），决策日为 t 年 12 月 31 日，已按年报实际公告日校验：t−1 年报告均已披露、t 年年报尚未披露（少量代码变更未匹配标为未核实）。**主模型为 LightGBM（val PR-AUC 0.8412），非 XGBoost。**
+**写作必带的三句话**：① 样本框=年初商誉>0，建模样本 12373 公司-年/5803 正样本（46.90%，剔除合计行为空 3989）；② 切分按年 2016–2020 / 2021 / 2022–2023，缩尾标准化只拟合训练年；③ 所有特征只用 t−1 及更早信息（t−2 表用于衰减对比），决策日为 t 年 12 月 31 日，已按年报实际公告日校验：t−1 年报告均已披露、t 年年报尚未披露（少量代码变更未匹配标为未核实）。**主模型为 LightGBM（val PR-AUC 0.8398、test PR-AUC 0.8188），非 XGBoost。**

@@ -8,23 +8,23 @@ iar_annual_annodt_placeholder_00,0,公告日期含 -00 占位符
 iar_firms,5633,覆盖公司数
 iar_year_min,2013,年报会计年度最小值
 iar_year_max,2023,年报会计年度最大值
-sample_rows,12354,建模样本（年初商誉>0，2016–2023）
+sample_rows,12373,建模样本（年初商誉>0，2016–2023）
 decision_date_rule,t-12-31,决策日=t 年 12 月 31 日；要求公告日 < 决策日（保守排除同日）
-lag1_available,12172,t-1 年报公告日可匹配
+lag1_available,12191,t-1 年报公告日可匹配
 lag1_missing,182,t-1 年报公告日未匹配（标记未核实，不删除）
 lag1_late_vs_decision,0,t-1 年报公告日晚于决策日的样本数
-lag2_available,11726,t-2 年报公告日可匹配
-lag2_missing,628,t-2 年报公告日未匹配（标记未核实，不删除）
+lag2_available,11744,t-2 年报公告日可匹配
+lag2_missing,629,t-2 年报公告日未匹配（标记未核实，不删除）
 lag2_late_vs_decision,0,t-2 年报公告日晚于决策日的样本数
-lag3_available,11153,t-3 年报公告日可匹配
-lag3_missing,1201,t-3 年报公告日未匹配（标记未核实，不删除）
+lag3_available,11171,t-3 年报公告日可匹配
+lag3_missing,1202,t-3 年报公告日未匹配（标记未核实，不删除）
 lag3_late_vs_decision,0,t-3 年报公告日晚于决策日的样本数
 lag1_missing_firms,51,t-1 公告日未匹配的公司数
 lag1_missing_share,0.0147,t-1 公告日未匹配占比
 lag1_verified_share,0.9853,t-1 公告日已匹配且早于决策日的占比
 lag1_days_before_decision_median,255,t-1 年报公告日距决策日天数（中位数）
 lag1_days_before_decision_min,122,t-1 年报公告日距决策日天数（最小值）
-label_year_available,12203,标签年度（t 年）年报公告日可匹配
+label_year_available,12222,标签年度（t 年）年报公告日可匹配
 label_year_missing,151,标签年度年报公告日未匹配（标记未核实）
 label_year_disclosed_on_or_before_decision,0,决策日当天或之前已披露 t 年年报的样本数（须为 0，否则标签泄漏）
 label_days_after_decision_min,20,t 年年报公告日距决策日天数（最小值，>0 表示决策时尚未披露）

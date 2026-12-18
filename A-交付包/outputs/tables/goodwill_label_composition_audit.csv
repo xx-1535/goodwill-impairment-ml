@@ -1,0 +1,15 @@
+metric,value,note
+modeling_positives_total,5803.0,建模样本正样本总数
+modeling_negatives_total,6570.0,建模样本负样本总数
+modeling_positive_rate,0.469,正样本率
+potential_unknown_total_null,3989.0,潜在样本中合计行为空的组数（剔除）
+positive_total_amt_median,20298482.33,正样本合计金额中位数
+positive_total_amt_min,888.0,正样本合计金额最小值
+positive_total_amt_p25,5304406.75,正样本合计金额P25
+total_row_negative_count,23.0,合计行金额<0 的组数（可能为冲回/调整）
+total_row_negative_abs_sum,668718209.7,合计行负金额绝对值合计
+total_row_positive_sum,741440881101.83,合计行正金额合计
+total_row_negative_abs_to_positive_ratio,0.000902,合计行负金额绝对值/正金额合计
+old_sum_based_positives,5790.0,旧口径（合计+明细求和>0）正样本数
+new_total_based_positives,5803.0,新口径（合计行>0）正样本数
+old_new_pos_diff,-13.0,旧口径-新口径正样本差（重复汇总导致的虚增）
